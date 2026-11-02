@@ -7,6 +7,7 @@ void main() {
     await tester.pumpWidget(const FotoExactaApp());
     expect(find.text('Foto Exacta'), findsOneWidget);
     expect(find.byKey(const Key('selectPhoto')), findsOneWidget);
+    expect(find.byKey(const Key('openPrivacy')), findsOneWidget);
     // The compression button is below the first viewport in a lazy ListView.
     await tester.scrollUntilVisible(
       find.byKey(const Key('compressPhoto')),
@@ -15,5 +16,11 @@ void main() {
     );
     expect(find.byKey(const Key('compressPhoto')), findsOneWidget);
     expect(find.byKey(const Key('savePhoto')), findsNothing);
+  });
+  testWidgets('privacy information is accessible inside the app', (tester) async {
+    await tester.pumpWidget(const FotoExactaApp());
+    await tester.tap(find.byKey(const Key('openPrivacy')));
+    await tester.pumpAndSettle();
+    expect(find.text('Privacidad y ayuda'), findsWidgets);
   });
 }

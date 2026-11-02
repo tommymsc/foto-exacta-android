@@ -1,64 +1,23 @@
-# Foto Exacta — compilar APK en GitHub Actions (sin Gradle local)
+# Foto Exacta V3 — Android / Google Play
 
-## Por que esta ruta
-La compilacion local falla por HTTPS / PKIX de Java y por descargas interrumpidas.
-Este paquete permite construir en un servidor temporal de GitHub Actions. No usa
-los scripts de reparacion previos ni modifica certificados de Windows/Java.
+Código fuente preparado tras auditar el APK V2 de depuración. **Aún no está publicado** ni existe un AAB firmado de esta V3 hasta ejecutar GitHub Actions con secretos de firma.
 
-## Contenido
-- `app_source/`: codigo Flutter V2 real, las seis pruebas y dependencias.
-- `.github/workflows/crear-apk.yml`: flujo de compilacion **manual**.
-- `scripts/configurar_android.py`: aplica API 36 a los archivos Android generados.
-- `.gitignore`: excluye firmas y archivos temporales.
+## Flujo desde GitHub Actions
 
-## Preparacion (una sola vez)
-1. En https://github.com/ crea una cuenta si no tienes.
-2. En https://github.com/new crea un repositorio **Private** llamado `foto-exacta-android`.
-3. No marques README, .gitignore ni licencia: el paquete ya incluye archivos.
-4. Extrae este ZIP, abre una terminal CMD o PowerShell en `FotoExacta_Compilacion_Nube`.
-5. Ejecuta los comandos, reemplazando TU_USUARIO por tu nombre de usuario en GitHub:
+- Actions → **Foto Exacta - Android QA y AAB** → `Run workflow`.
+- `apk_prueba`: compila una APK debug para pruebas en un Android físico. Ejecuta análisis y tests.
+- `aab_firmado`: construye release AAB, con los 4 secretos de firma configurados previamente. No publicar sin verificar permisos, política de privacidad pública, capturas auténticas y formulario Data Safety.
 
-```
-git init -b main
-git add .
-git commit -m "Foto Exacta: fuente y compilacion Android en la nube"
-git remote add origin https://github.com/TU_USUARIO/foto-exacta-android.git
-git push -u origin main
-```
+## Archivos importantes
 
-Si Git pide configurar autor, define en ese repositorio (no necesitas hacerlo globalmente):
+- `app_source/lib/main.dart`: UI Flutter, compresión y pantalla de privacidad.
+- `app_source/lib/core/compressor.dart`: motor de compresión JPEG local.
+- `scripts/configurar_android.py`: API 36, manifest, marca y signing conditional.
+- `branding/`: ícono y feature graphic diseñados para la app.
+- `documentacion/AUDITORIA_APK.md`: resultados de la APK original.
+- `documentacion/POLITICAS_Y_LANZAMIENTO.md`: requisitos para envío a Play.
+- `documentacion/GUIA_DE_FIRMA_Y_PLAY.md`: crear y proteger claves de carga.
+- `documentacion/ADMOB_DESPUES.md`: implementación de anuncios con consentimiento, pendiente.
+- `privacidad/privacidad_foto_exacta_PLANTILLA.html`: borrador **no publicable** hasta introducir correo real, confirmar datos y alojar en sitio HTTPS.
 
-```
-git config user.name "TU_NOMBRE"
-git config user.email "TU_EMAIL_DE_GITHUB"
-```
-
-Y repite `git commit` y `git push`. Git puede abrir el navegador para que autorices el
-acceso a GitHub; nunca pegues contrasenas ni tokens en esta conversacion.
-
-## Compilar
-1. Abre tu repositorio en GitHub.
-2. Entra en **Actions** (habilita Actions si la pagina lo pide).
-3. Elige **Foto Exacta - compilar APK de prueba**.
-4. Pulsa **Run workflow** sobre rama `main`.
-5. Al finalizar con icono verde, abre esa ejecucion.
-6. En **Artifacts**, descarga `FotoExacta-APK-Prueba`.
-7. Descomprime ese ZIP: contendra `app-debug.apk` para instalar en Android.
-
-## Seguridad y limites
-- Preferimos repositorio privado; no publiques el codigo ni fotos personales.
-- El flujo solo se inicia manualmente, usa permisos de lectura, no contiene secretos,
-  no firma una release y no publica en Google Play.
-- El APK es **DEBUG** para pruebas, no apto para Play Console.
-- El flujo usa acciones conocidas, incluyendo una accion externa para instalar Flutter.
-  Revisa siempre el workflow antes de ejecutarlo.
-- GitHub ofrece uso incluido en planes Free; revisa las cuotas de tu cuenta.
-- Si falla en nube, los registros de Actions indican el paso exacto sin descargar
-  Gradle repetidamente en la conexion local.
-- No hemos compilado el APK en este entorno porque aqui no esta Flutter. La parte
-  verificada localmente es la estructura del paquete; la compilacion se verificara en Actions.
-
-## En tu equipo
-No vuelvas a ejecutar `REPARAR_GRADLE...` ni `INSTALAR_GRADLE_RAPIDO...`.
-No desactives validacion SSL, no importes certificados de procedencia desconocida.
-Los certificados corporativos o de proxy deben gestionarse por un administrador autorizado.
+El package ID es `com.lauraapps.foto_exacta` y la versión del proyecto `0.3.0+3`. No alterar el package ID una vez creada la ficha en Google Play.

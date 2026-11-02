@@ -1,0 +1,3 @@
+# EJEMPLO NO PUBLICABLE; no copiar esta línea a producción.
+# Genera app-ads.txt con la línea exacta que indique TU cuenta AdMob.
+# Formato habitual: google.com, pub-REEMPLAZAR, DIRECT, f08c47fec0942fa0

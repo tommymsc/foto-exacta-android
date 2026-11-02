@@ -246,6 +246,30 @@ class _FotoExactaHomeState extends State<FotoExactaHome> {
     }
   }
 
+  void _openPrivacy() {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => Scaffold(
+        appBar: AppBar(title: const Text('Privacidad y ayuda')),
+        body: const SafeArea(child: SingleChildScrollView(
+          padding: EdgeInsets.all(20),
+          child: SelectableText('FOTO EXACTA — INFORMACIÓN DE PRIVACIDAD\n\n'
+              'Las fotografías que seleccionas o capturas se procesan localmente en tu dispositivo. No necesitas crear una cuenta ni enviar tus imágenes a nuestros servidores. '
+              'Se usa el selector de fotografías del sistema o la cámara, únicamente cuando tú lo solicitas. '
+              'Los resultados se guardan en Descargas mediante las funciones de almacenamiento del dispositivo.\n\n'
+              'La versión 0.3 sin anuncios no integra todavía un proveedor publicitario. '
+              'Antes de introducir publicidad, actualizaremos esta información, la política pública y la declaración de Seguridad de los datos en Google Play. '
+              'La publicidad podrá utilizar datos técnicos e identificadores de dispositivo; solicitaremos el consentimiento cuando sea legalmente necesario.\n\n'
+              'No ofrecemos cuentas, almacenamiento remoto de imágenes ni análisis automático en servidores. '
+              'Las fotos no se conservan en un servidor de Foto Exacta. Para eliminar un resultado guardado, usa tu administrador de archivos.\n\n'
+              'IMPORTANTE: la reducción o recorte no garantiza que una institución acepte la fotografía; consulta los requisitos oficiales.\n\n'
+              'La política pública, el sitio web y los datos de contacto del desarrollador deberán configurarse antes de publicar en Google Play.',
+              style: TextStyle(fontSize: 15, height: 1.55),
+          ),
+        )),
+      ),
+    ));
+  }
+
   Widget _card({required Widget child}) => Container(
     padding: const EdgeInsets.all(17),
     decoration: BoxDecoration(
@@ -277,6 +301,12 @@ class _FotoExactaHomeState extends State<FotoExactaHome> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Foto Exacta', style: TextStyle(fontWeight: FontWeight.w900)),
+        actions: [IconButton(
+          key: const Key('openPrivacy'),
+          tooltip: 'Privacidad y sobre la app',
+          icon: const Icon(Icons.privacy_tip_outlined),
+          onPressed: _openPrivacy,
+        )],
         backgroundColor: const Color(0xFFF4F7FC),
         surfaceTintColor: Colors.transparent,
       ),
@@ -417,7 +447,7 @@ class _FotoExactaHomeState extends State<FotoExactaHome> {
             const SizedBox(height: 16),
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 6),
-              child: Text('Privacidad: las imágenes se procesan en el teléfono. No hay registro, anuncios, servidores ni transferencia de fotos en esta versión. Salida JPEG con fondo blanco para imágenes transparentes. Los formatos oficiales de documentos deben comprobarse con cada institución.',
+              child: Text('Tus imágenes se procesan en este dispositivo. Esta versión no tiene anuncios. Lee «Privacidad y ayuda» en el icono superior. Salida JPEG; la validez para trámites depende de cada institución.',
                   style: TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.5)),
             ),
           ],
