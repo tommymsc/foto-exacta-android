@@ -1,0 +1,72 @@
+name: Foto Exacta - compilar APK de prueba
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk-debug:
+    name: Compilar y probar Android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Obtener codigo
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Instalar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Instalar Flutter 3.47.9
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.47.9'
+          cache: true
+
+      - name: Mostrar versiones
+        run: |
+          flutter --version
+          java -version
+
+      - name: Instalar Android SDK API 36 en el runner
+        run: |
+          sdkmanager --install 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
+
+      - name: Crear proyecto Android desde el codigo existente
+        run: |
+          flutter create --org com.lauraapps --project-name foto_exacta --platforms=android --no-pub foto_exacta
+          cp app_source/pubspec.yaml foto_exacta/pubspec.yaml
+          cp -R app_source/lib/. foto_exacta/lib/
+          cp -R app_source/test/. foto_exacta/test/
+          python3 scripts/configurar_android.py foto_exacta
+
+      - name: Resolver dependencias
+        working-directory: foto_exacta
+        run: flutter pub get
+
+      - name: Analisis estatico
+        working-directory: foto_exacta
+        run: flutter analyze
+
+      - name: Pruebas automatizadas
+        working-directory: foto_exacta
+        run: flutter test
+
+      - name: Compilar APK DEBUG
+        working-directory: foto_exacta
+        run: flutter build apk --debug
+
+      - name: Guardar APK para descarga
+        uses: actions/upload-artifact@v4
+        with:
+          name: FotoExacta-APK-Prueba
+          path: foto_exacta/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7

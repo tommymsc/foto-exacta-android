@@ -1,0 +1,428 @@
+
+import 'package:file_saver/file_saver.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+
+import 'core/compressor.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const FotoExactaApp());
+}
+
+class FotoExactaApp extends StatelessWidget {
+  const FotoExactaApp({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final scheme = ColorScheme.fromSeed(
+      seedColor: const Color(0xFF2563EB),
+      brightness: Brightness.light,
+    );
+    return MaterialApp(
+      title: 'Foto Exacta',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        colorScheme: scheme,
+        useMaterial3: true,
+        scaffoldBackgroundColor: const Color(0xFFF4F7FC),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 18),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+          ),
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+        ),
+      ),
+      home: const FotoExactaHome(),
+    );
+  }
+}
+
+class FotoExactaHome extends StatefulWidget {
+  const FotoExactaHome({super.key});
+  @override
+  State<FotoExactaHome> createState() => _FotoExactaHomeState();
+}
+
+class _FotoExactaHomeState extends State<FotoExactaHome> {
+  final _picker = ImagePicker();
+  final _kbController = TextEditingController(text: '100');
+  final _widthController = TextEditingController(text: '300');
+  final _heightController = TextEditingController(text: '400');
+  final _blue = const Color(0xFF2563EB);
+
+  Uint8List? _photo;
+  String _photoName = '';
+  PhotoDetails? _photoInfo;
+  CompressionResult? _output;
+  ResizeMode _mode = ResizeMode.natural;
+  bool _busy = false;
+  String _feedback = 'Selecciona una foto para comenzar.';
+  bool _hasError = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Android puede cerrar la actividad mientras se abre el selector de fotos.
+    // Recuperamos el resultado pendiente, si lo hubiera.
+    _recoverLostData();
+  }
+
+  @override
+  void dispose() {
+    _kbController.dispose();
+    _widthController.dispose();
+    _heightController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _recoverLostData() async {
+    try {
+      final lost = await _picker.retrieveLostData();
+      if (lost.isEmpty || lost.files == null || lost.files!.isEmpty) return;
+      await _acceptImage(lost.files!.first);
+    } catch (_) {
+      // La selección de fotografías sigue disponible manualmente.
+    }
+  }
+
+  void _message(String msg, {bool error = false, bool snackbar = false}) {
+    if (!mounted) return;
+    setState(() {
+      _feedback = msg;
+      _hasError = error;
+    });
+    if (snackbar) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    }
+  }
+
+  Future<void> _acceptImage(XFile file) async {
+    try {
+      final bytes = await file.readAsBytes();
+      if (bytes.length > 24 * 1024 * 1024) {
+        throw const FormatException('El archivo supera 24 MB.');
+      }
+      final info = await compute(inspectPhoto, bytes);
+      if (!mounted) return;
+      setState(() {
+        _photo = bytes;
+        _photoName = file.name;
+        _photoInfo = info;
+        _output = null;
+        _hasError = false;
+        _feedback = 'Imagen lista. Elige el límite y toca «Comprimir foto».';
+      });
+    } catch (e) {
+      _message('No se pudo abrir la imagen: $e', error: true, snackbar: true);
+    }
+  }
+
+  Future<void> _selectImage(ImageSource source) async {
+    if (_busy) return;
+    try {
+      final result = await _picker.pickImage(source: source);
+      if (result != null) await _acceptImage(result);
+    } catch (e) {
+      _message('No se pudo seleccionar la foto: $e', error: true, snackbar: true);
+    }
+  }
+
+  void _openPicker() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(title: Text('¿De dónde tomamos la foto?', style: TextStyle(fontWeight: FontWeight.w800))),
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Galería del teléfono'),
+                onTap: () { Navigator.pop(ctx); _selectImage(ImageSource.gallery); },
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_camera_outlined),
+                title: const Text('Tomar una fotografía'),
+                onTap: () { Navigator.pop(ctx); _selectImage(ImageSource.camera); },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _choosePreset(int value) {
+    setState(() {
+      _kbController.text = '$value';
+      _output = null;
+      _feedback = 'Listo para comprimir a un máximo de $value KB.';
+    });
+  }
+
+  void _presetSignature() {
+    setState(() {
+      _mode = ResizeMode.contain;
+      _widthController.text = '140';
+      _heightController.text = '60';
+      _kbController.text = '20';
+      _output = null;
+      _feedback = 'Preset ilustrativo para firma: 140 × 60 px, máximo 20 KB.';
+    });
+  }
+
+  Future<void> _compress() async {
+    final source = _photo;
+    if (source == null || _busy) return;
+    final kb = int.tryParse(_kbController.text.trim());
+    final width = int.tryParse(_widthController.text.trim());
+    final height = int.tryParse(_heightController.text.trim());
+    if (kb == null || kb < 5 || kb > 5000) {
+      _message('Escribe un límite entre 5 y 5000 KB.', error: true);
+      return;
+    }
+    if (_mode != ResizeMode.natural &&
+        (width == null || height == null ||
+         width < 20 || height < 20 ||
+         width > 5000 || height > 5000 ||
+         width * height > 12000000)) {
+      _message('Ancho y alto: entre 20 y 5000 píxeles, máximo 12 MP.', error: true);
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _output = null;
+      _feedback = 'Procesando y comprobando el tamaño…';
+      _hasError = false;
+    });
+    try {
+      final request = CompressionRequest(
+        sourceBytes: source,
+        maxKb: kb,
+        mode: _mode,
+        width: width ?? 300,
+        height: height ?? 400,
+      );
+      final result = await compute(compressPhoto, request);
+      if (!mounted) return;
+      setState(() {
+        _output = result;
+        _hasError = result == null;
+        _feedback = result == null
+            ? 'Con estas dimensiones y este límite no es posible generar un JPEG válido. Aumenta los KB, usa otras dimensiones o desactiva las dimensiones fijas.'
+            : '✓ Archivo verificado: ${(result.bytes.length / 1024).toStringAsFixed(1)} KB ≤ $kb KB.';
+      });
+    } on FormatException catch (e) {
+      _message(e.message, error: true);
+    } catch (e) {
+      _message('Ocurrió un error al procesar la fotografía. $e', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _save() async {
+    final output = _output;
+    if (output == null || _busy) return;
+    try {
+      final unique = DateTime.now().millisecondsSinceEpoch;
+      await FileSaver.instance.saveToDownloads(
+        name: 'foto-exacta-${output.width}x${output.height}-$unique',
+        bytes: output.bytes,
+        fileExtension: 'jpg',
+        mimeType: MimeType.jpeg,
+        subfolder: 'Foto Exacta',
+      );
+      _message('Fotografía guardada en Descargas / Foto Exacta.', snackbar: true);
+    } catch (e) {
+      _message('No se pudo guardar: $e', error: true, snackbar: true);
+    }
+  }
+
+  Widget _card({required Widget child}) => Container(
+    padding: const EdgeInsets.all(17),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(22),
+      border: Border.all(color: const Color(0xFFE7EDF7)),
+      boxShadow: const [BoxShadow(color: Color(0x0A194B82), blurRadius: 20, offset: Offset(0, 5))],
+    ),
+    child: child,
+  );
+
+  Widget _sectionTitle(String title, IconData icon) => Row(
+    children: [Icon(icon, color: _blue), const SizedBox(width: 8),
+      Expanded(child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)))],
+  );
+
+  Widget _numberField(TextEditingController controller, String label) => TextField(
+    controller: controller,
+    keyboardType: TextInputType.number,
+    textInputAction: TextInputAction.done,
+    onChanged: (_) => setState(() => _output = null),
+    decoration: InputDecoration(labelText: label, isDense: true),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final output = _output;
+    final original = _photo;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Foto Exacta', style: TextStyle(fontWeight: FontWeight.w900)),
+        backgroundColor: const Color(0xFFF4F7FC),
+        surfaceTintColor: Colors.transparent,
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 30),
+          children: [
+            Container(
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(colors: [Color(0xFF143C70), Color(0xFF276BE4)]),
+                borderRadius: BorderRadius.circular(24),
+              ),
+              padding: const EdgeInsets.fromLTRB(20, 22, 20, 23),
+              child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('TU FOTO. EL TAMAÑO CORRECTO.',
+                    style: TextStyle(color: Color(0xFFA8D9FF), fontWeight: FontWeight.w800, fontSize: 11, letterSpacing: 1.4)),
+                SizedBox(height: 8),
+                Text('De MB a 100 KB,\nsin adivinar.', style: TextStyle(color: Colors.white, fontSize: 27, fontWeight: FontWeight.w900, height: 1.15)),
+                SizedBox(height: 9),
+                Text('Gratis. Funciona sin subir imágenes a internet.', style: TextStyle(color: Color(0xFFE4EFFB), fontSize: 13)),
+              ]),
+            ),
+            const SizedBox(height: 16),
+            _card(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _sectionTitle('1. Elige tu imagen', Icons.add_photo_alternate_outlined),
+              const SizedBox(height: 13),
+              if (original != null) ...[
+                Semantics(label: 'Vista previa de la foto original',
+                    child: ClipRRect(borderRadius: BorderRadius.circular(14),
+                        child: Image.memory(original, height: 185, fit: BoxFit.contain, cacheWidth: 1200))),
+                const SizedBox(height: 8),
+                Text(_photoName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF6A7890))),
+                if (_photoInfo != null) Text('${(original.length / 1024).toStringAsFixed(1)} KB · ${_photoInfo!.width} × ${_photoInfo!.height} px',
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF6A7890))),
+                const SizedBox(height: 11),
+              ],
+              OutlinedButton.icon(
+                key: const Key('selectPhoto'),
+                onPressed: _busy ? null : _openPicker,
+                icon: const Icon(Icons.photo_library_outlined),
+                label: Text(original == null ? 'Elegir foto o abrir cámara' : 'Cambiar fotografía'),
+              ),
+            ])),
+            const SizedBox(height: 14),
+            _card(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _sectionTitle('2. Ajusta el tamaño', Icons.tune_outlined),
+              const SizedBox(height: 8),
+              const Text('Peso máximo (no es un peso exacto)', style: TextStyle(color: Color(0xFF62738B), fontSize: 12)),
+              const SizedBox(height: 11),
+              Wrap(spacing: 7, runSpacing: 7,
+                children: [20, 50, 100, 200, 500].map((k) => ChoiceChip(
+                  label: Text('$k KB'),
+                  selected: _kbController.text == '$k',
+                  onSelected: (_) => _choosePreset(k),
+                )).toList(),
+              ),
+              const SizedBox(height: 12),
+              _numberField(_kbController, 'Máximo en KB (5–5000)'),
+              const SizedBox(height: 14),
+              const Text('Dimensiones', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+              const SizedBox(height: 7),
+              DropdownButtonFormField<ResizeMode>(
+                key: const Key('resizeMode'),
+                initialValue: _mode,
+                isExpanded: true,
+                items: const [
+                  DropdownMenuItem(value: ResizeMode.natural, child: Text('Conservar proporción original')),
+                  DropdownMenuItem(value: ResizeMode.contain, child: Text('Dimensiones fijas · sin recortar')),
+                  DropdownMenuItem(value: ResizeMode.crop, child: Text('Dimensiones fijas · recortar centro')),
+                ],
+                onChanged: (value) => setState(() { if (value != null) _mode = value; _output = null; }),
+                decoration: const InputDecoration(isDense: true),
+              ),
+              if (_mode != ResizeMode.natural) ...[
+                const SizedBox(height: 11),
+                Row(children: [
+                  Expanded(child: _numberField(_widthController, 'Ancho px')),
+                  const SizedBox(width: 9),
+                  Expanded(child: _numberField(_heightController, 'Alto px')),
+                ]),
+                const SizedBox(height: 7),
+                Text(_mode == ResizeMode.contain
+                    ? 'La foto completa se conserva. Añadimos bordes blancos si hace falta.'
+                    : 'Se recorta el centro para completar el formato. Revisa que no corte la cara.',
+                    style: const TextStyle(color: Color(0xFF68788F), fontSize: 12)),
+              ],
+              const SizedBox(height: 8),
+              Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+                onPressed: _presetSignature,
+                icon: const Icon(Icons.draw_outlined),
+                label: const Text('Usar ejemplo: firma 140×60, 20 KB'),
+              )),
+              const SizedBox(height: 5),
+              FilledButton.icon(
+                key: const Key('compressPhoto'),
+                onPressed: original == null || _busy ? null : _compress,
+                icon: _busy
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Icon(Icons.auto_fix_high),
+                label: Text(_busy ? 'Comprimiendo…' : 'Comprimir foto'),
+              ),
+            ])),
+            const SizedBox(height: 14),
+            _card(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _sectionTitle('3. Resultado verificado', Icons.verified_outlined),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: _hasError ? const Color(0xFFFFF2EE) : (output == null ? const Color(0xFFF1F6FE) : const Color(0xFFE9FAF2)),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(_feedback,
+                    style: TextStyle(color: _hasError ? const Color(0xFFAA4E35) : const Color(0xFF235980), fontWeight: FontWeight.w700, fontSize: 13)),
+              ),
+              if (output != null) ...[
+                const SizedBox(height: 13),
+                ClipRRect(borderRadius: BorderRadius.circular(14),
+                  child: Image.memory(output.bytes, height: 190, fit: BoxFit.contain)),
+                const SizedBox(height: 10),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  Chip(label: Text('${(output.bytes.length / 1024).toStringAsFixed(1)} KB')),
+                  Chip(label: Text('${output.width} × ${output.height} px')),
+                  Chip(label: Text('JPG · calidad ${output.quality}')),
+                ]),
+                if (output.savedPercent > 0) Text('Reducción del ${output.savedPercent.toStringAsFixed(1)} % frente al archivo original.',
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF587088))),
+                const SizedBox(height: 10),
+                FilledButton.icon(
+                  key: const Key('savePhoto'),
+                  onPressed: _save,
+                  icon: const Icon(Icons.download_outlined),
+                  label: const Text('Guardar JPG en Descargas'),
+                ),
+              ],
+            ])),
+            const SizedBox(height: 16),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 6),
+              child: Text('Privacidad: las imágenes se procesan en el teléfono. No hay registro, anuncios, servidores ni transferencia de fotos en esta versión. Salida JPEG con fondo blanco para imágenes transparentes. Los formatos oficiales de documentos deben comprobarse con cada institución.',
+                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.5)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
