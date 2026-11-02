@@ -1,7 +1,7 @@
 name: foto_exacta
 description: Convierte fotografías a un límite máximo de KB y dimensiones verificadas, sin subirlas a internet.
 publish_to: none
-version: 0.3.0+3
+version: 0.4.0+4
 
 environment:
   sdk: '>=3.12.0 <4.0.0'
@@ -12,6 +12,8 @@ dependencies:
   image_picker: ^1.2.4
   image: ^4.12.0
   file_saver: ^0.7.0
+  google_mobile_ads: ^9.2.0
+  url_launcher: ^6.3.2
 
 dev_dependencies:
   flutter_test:

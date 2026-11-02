@@ -42,6 +42,13 @@ content, signing_count = re.subn(
     content, count=1)
 if signing_count != 1:
     raise SystemExit('Firma debug inesperada en plantilla Flutter; revisar antes de publicar')
+# No se usan IDs reales hasta que GitHub los aporte desde Secrets.
+# El placeholder se agrega al defaultConfig ya existente.
+if 'manifestPlaceholders["admobAppId"]' not in content:
+    content = re.sub(
+        r'(defaultConfig\s*\{)',
+        r'\1\n        manifestPlaceholders["admobAppId"] = System.getenv("ADMOB_APP_ID") ?: "ca-app-pub-3940256099942544~3347511713"',
+        content, count=1)
 build.write_text(content, encoding='utf-8')
 original = manifest.read_text(encoding='utf-8')
 updated = original.replace('android:label="foto_exacta"', 'android:label="Foto Exacta"')
@@ -52,6 +59,18 @@ if updated == original:
 if 'xmlns:tools=' not in updated:
     updated = updated.replace('<manifest xmlns:android=',
                               '<manifest xmlns:tools="http://schemas.android.com/tools" xmlns:android=', 1)
+# AdMob requiere un App ID válido en el AndroidManifest incluso en QA.
+# El valor se completa con manifestPlaceholders de Gradle.
+if 'com.google.android.gms.ads.APPLICATION_ID' not in updated:
+    updated = updated.replace(
+        '<application',
+        '<application', 1)
+    updated, n = re.subn(
+        r'(<application\b[^>]*>)',
+        lambda m: m.group(1) + '\n        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${admobAppId}" />',
+        updated, count=1, flags=re.DOTALL)
+    if n != 1:
+        raise SystemExit('No se halló <application> para AdMob')
 if 'android.permission.READ_EXTERNAL_STORAGE' not in updated:
     updated = updated.replace('>', '>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" tools:node="replace" />', 1)
 manifest.write_text(updated, encoding='utf-8')
