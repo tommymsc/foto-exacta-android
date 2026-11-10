@@ -49,6 +49,21 @@ if 'manifestPlaceholders["admobAppId"]' not in content:
         r'(defaultConfig\s*\{)',
         r'\1\n        manifestPlaceholders["admobAppId"] = System.getenv("ADMOB_APP_ID") ?: "ca-app-pub-3940256099942544~3347511713"',
         content, count=1)
+# Mitigacion temporal para el fallo de WorkManager/Room al iniciar release.
+# Flutter genera Android en CI, por eso se modifica el Gradle generado aqui.
+release_match = re.search(r'(?m)^\s*(?:getByName\("release"\)|release)\s*\{', content)
+if release_match is None:
+    raise SystemExit('No se encontro buildTypes.release en plantilla Flutter')
+release_start = release_match.end()
+release_end = content.find('\n        }', release_start)
+if release_end == -1:
+    raise SystemExit('No se pudo delimitar buildTypes.release')
+release_body = content[release_start:release_end]
+release_body = re.sub(r'(?m)^\s*isMinifyEnabled\s*=.*\n?', '', release_body)
+release_body = re.sub(r'(?m)^\s*isShrinkResources\s*=.*\n?', '', release_body)
+release_body += '\n            isMinifyEnabled = false\n            isShrinkResources = false'
+content = content[:release_start] + release_body + content[release_end:]
+
 build.write_text(content, encoding='utf-8')
 original = manifest.read_text(encoding='utf-8')
 updated = original.replace('android:label="foto_exacta"', 'android:label="Foto Exacta"')
