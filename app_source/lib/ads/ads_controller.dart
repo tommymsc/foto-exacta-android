@@ -127,13 +127,17 @@ class AdsController extends ChangeNotifier {
           PrivacyOptionsRequirementStatus.required;
       // Siempre comprobar canRequestAds antes de inicializar y pedir anuncios.
       final canRequest = await ConsentInformation.instance.canRequestAds();
-      if (canRequest && !_mobileAdsStarted) {
-        _mobileAdsStarted = true;
-        await MobileAds.instance.initialize();
+      if (canRequest) {
+        if (!_mobileAdsStarted) {
+          await MobileAds.instance.initialize();
+          _mobileAdsStarted = true;
+        }
+        if (_disposed) {
+          return;
+        }
         _ready = true;
         _loadInterstitial();
-      }
-      if (!canRequest) {
+      } else {
         _ready = false;
         _interstitial?.dispose();
         _interstitial = null;
