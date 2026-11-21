@@ -97,7 +97,9 @@ class AdsController extends ChangeNotifier {
   }
 
   Future<void> start() async {
-    if (!enabled || _started) return;
+    if (!enabled || _started) {
+      return;
+    }
     _started = true;
     final parameters = ConsentRequestParameters();
     ConsentInformation.instance.requestConsentInfoUpdate(parameters, () async {
@@ -116,7 +118,9 @@ class AdsController extends ChangeNotifier {
   }
 
   Future<void> _refreshState() async {
-    if (_disposed) return;
+    if (_disposed) {
+      return;
+    }
     try {
       _privacyOptions = await ConsentInformation.instance
           .getPrivacyOptionsRequirementStatus() ==
@@ -134,16 +138,22 @@ class AdsController extends ChangeNotifier {
         _interstitial?.dispose();
         _interstitial = null;
       }
-      if (!_disposed) notifyListeners();
+      if (!_disposed) {
+        notifyListeners();
+      }
     } catch (e) {
       debugPrint('AdMob/UMP: $e');
     }
   }
 
   void showOptions() {
-    if (!_privacyOptions) return;
+    if (!_privacyOptions) {
+      return;
+    }
     ConsentForm.showPrivacyOptionsForm((error) async {
-      if (error != null) debugPrint('UMP opciones: ${error.message}');
+      if (error != null) {
+        debugPrint('UMP opciones: ${error.message}');
+      }
       await _refreshState();
     });
   }
