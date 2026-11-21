@@ -66,9 +66,9 @@ release_body = re.sub(r'(?m)^\s*isShrinkResources\s*=.*\n?', '', release_body)
 # R8 is built separately in QA first; production remains conservative until
 # Android device startup tests pass on the optimized bundle.
 r8_qa = os.environ.get('FE_FORCE_R8', 'false').lower() == 'true'
-release_body += ('\\n            isMinifyEnabled = true\\n            isShrinkResources = true'
+release_body += ('\n            isMinifyEnabled = true\n            isShrinkResources = true'
                  if r8_qa else
-                 '\\n            isMinifyEnabled = false\\n            isShrinkResources = false')
+                 '\n            isMinifyEnabled = false\n            isShrinkResources = false')
 content = content[:release_start] + release_body + content[release_end:]
 
 build.write_text(content, encoding='utf-8')
