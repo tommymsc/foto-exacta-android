@@ -59,12 +59,18 @@ class AdsController extends ChangeNotifier {
   /// Show only when the successful-save confirmation has been acknowledged.
   /// Never show at app start, on photo selection, while compressing or on errors.
   Future<void> showAtCompletedSaveBreak() async {
-    if (_disposed || !_ready || _interstitial == null) return;
-    if (!await ConsentInformation.instance.canRequestAds() || _disposed) return;
+    if (_disposed || !_ready || _interstitial == null) {
+      return;
+    }
+    if (!await ConsentInformation.instance.canRequestAds() || _disposed) {
+      return;
+    }
     final now = DateTime.now();
     if (now.difference(_sessionStarted) < _firstAdGrace ||
         (_lastInterstitialShown != null &&
-         now.difference(_lastInterstitialShown!) < _interstitialCooldown)) return;
+         now.difference(_lastInterstitialShown!) < _interstitialCooldown)) {
+      return;
+    }
     final ad = _interstitial!;
     _interstitial = null;
     ad.fullScreenContentCallback = FullScreenContentCallback<InterstitialAd>(
