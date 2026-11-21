@@ -246,7 +246,23 @@ class _FotoExactaHomeState extends State<FotoExactaHome> {
         mimeType: MimeType.jpeg,
         subfolder: 'Foto Exacta',
       );
+      if (!mounted) return;
+      // Confirm the save first: the ad may appear only after the user finishes.
       _message('Fotografía guardada en Descargas / Foto Exacta.', snackbar: true);
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('¡Fotografía guardada!'),
+          content: const Text('Tu imagen ya está disponible en Descargas / Foto Exacta.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Continuar'),
+            ),
+          ],
+        ),
+      );
+      if (mounted) await _ads.showAtCompletedSaveBreak();
     } catch (e) {
       _message('No se pudo guardar: $e', error: true, snackbar: true);
     }
