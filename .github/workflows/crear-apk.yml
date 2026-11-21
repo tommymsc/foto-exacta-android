@@ -1,6 +1,9 @@
 name: Foto Exacta - APK QA y AAB Play
 
 on:
+  pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       paquete:
@@ -11,6 +14,7 @@ on:
         options:
           - apk_pruebas
           - aab_play_admob
+          - aab_r8_qa
 
 permissions:
   contents: read
@@ -44,6 +48,8 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
 
       - name: Crear proyecto Android
+        env:
+          FE_FORCE_R8: ${{ inputs.paquete == 'aab_r8_qa' && 'true' || 'false' }}
         run: |
           flutter create --org com.lauraapps --project-name foto_exacta --platforms=android --no-pub foto_exacta
           cp app_source/pubspec.yaml foto_exacta/pubspec.yaml
@@ -64,7 +70,7 @@ jobs:
         run: flutter test
 
       - name: APK con anuncios de prueba
-        if: ${{ inputs.paquete == 'apk_pruebas' }}
+        if: ${{ inputs.paquete == 'apk_pruebas' || github.event_name == 'pull_request' || github.event_name == 'push' }}
         working-directory: foto_exacta
         run: |
           flutter build apk --debug --dart-define=FE_ADS_MODE=test
@@ -73,10 +79,23 @@ jobs:
         if: ${{ inputs.paquete == 'apk_pruebas' }}
         uses: actions/upload-artifact@v4
         with:
-          name: FotoExacta-V4-APK-TEST
+          name: FotoExacta-v1.0.1-CODIGO18-APK-TEST
           path: foto_exacta/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 7
+
+      - name: Compilar paquete R8 QA (sin firma de publicación ni anuncios reales)
+        if: ${{ inputs.paquete == 'aab_r8_qa' }}
+        working-directory: foto_exacta
+        run: flutter build appbundle --release --dart-define=FE_ADS_MODE=test
+
+      - name: Guardar R8 QA sin firma (NO subir a Play)
+        if: ${{ inputs.paquete == 'aab_r8_qa' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: FotoExacta-R8-QA-NO-PLAY
+          path: foto_exacta/build/app/outputs/bundle/release/*.aab
+          if-no-files-found: error
 
       - name: Validar requisitos antes de AAB pública
         if: ${{ inputs.paquete == 'aab_play_admob' }}
@@ -120,6 +139,7 @@ jobs:
           flutter build appbundle --release \
             --dart-define=FE_ADS_MODE=live \
             --dart-define=FE_BANNER_ID="$BANNER_ID" \
+            --dart-define=FE_INTERSTITIAL_ID=ca-app-pub-2506564165861733/5006025371 \
             --dart-define=FE_PRIVACY_URL="$POLICY_URL"
           jarsigner -verify -verbose build/app/outputs/bundle/release/app-release.aab > "$RUNNER_TEMP/jar-verification.txt"
           grep -q 'jar verified' "$RUNNER_TEMP/jar-verification.txt" || { echo '::error::No se pudo verificar firma JAR del AAB'; exit 1; }
@@ -129,7 +149,7 @@ jobs:
         if: ${{ inputs.paquete == 'aab_play_admob' }}
         uses: actions/upload-artifact@v4
         with:
-          name: FotoExacta-V4-AAB-PLAY-FIRMADO
+          name: FotoExacta-v1.0.1-CODIGO18-AAB-PLAY-FIRMADO
           path: foto_exacta/build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14

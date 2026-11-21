@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import sys
 import shutil
+import os
 
 if len(sys.argv) != 2:
     raise SystemExit('Uso: python3 scripts/configurar_android.py foto_exacta')
@@ -61,7 +62,13 @@ if release_end == -1:
 release_body = content[release_start:release_end]
 release_body = re.sub(r'(?m)^\s*isMinifyEnabled\s*=.*\n?', '', release_body)
 release_body = re.sub(r'(?m)^\s*isShrinkResources\s*=.*\n?', '', release_body)
-release_body += '\n            isMinifyEnabled = false\n            isShrinkResources = false'
+# The existing release had a WorkManager/Room startup regression with R8.
+# R8 is built separately in QA first; production remains conservative until
+# Android device startup tests pass on the optimized bundle.
+r8_qa = os.environ.get('FE_FORCE_R8', 'false').lower() == 'true'
+release_body += ('\n            isMinifyEnabled = true\n            isShrinkResources = true'
+                 if r8_qa else
+                 '\n            isMinifyEnabled = false\n            isShrinkResources = false')
 content = content[:release_start] + release_body + content[release_end:]
 
 build.write_text(content, encoding='utf-8')
