@@ -31,7 +31,9 @@ class AdsController extends ChangeNotifier {
 
   void _loadInterstitial() {
     if (_disposed || !_ready || _interstitialLoading || _interstitial != null ||
-        interstitialUnitId.isEmpty) return;
+        interstitialUnitId.isEmpty) {
+      return;
+    }
     _interstitialLoading = true;
     InterstitialAd.load(
       adUnitId: interstitialUnitId,
@@ -39,7 +41,10 @@ class AdsController extends ChangeNotifier {
       adLoadCallback: InterstitialAdLoadCallback(
         onAdLoaded: (ad) {
           _interstitialLoading = false;
-          if (_disposed) { ad.dispose(); return; }
+          if (_disposed) {
+            ad.dispose();
+            return;
+          }
           _interstitial = ad;
           debugPrint('FotoExactaAds: interstitial loaded');
         },
