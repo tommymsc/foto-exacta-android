@@ -21,8 +21,16 @@ class _FotoExactaBannerState extends State<FotoExactaBanner> {
   }
 
   void _update() {
-    if (!mounted || _loading || _banner != null || !widget.controller.adsReady) return;
-    if (widget.controller.unitId.isEmpty) return;
+    if (!mounted) return;
+    if (!widget.controller.adsReady) {
+      final oldBanner = _banner;
+      if (oldBanner != null) {
+        setState(() => _banner = null);
+        oldBanner.dispose();
+      }
+      return;
+    }
+    if (_loading || _banner != null || widget.controller.unitId.isEmpty) return;
     _loading = true;
     final banner = BannerAd(
       adUnitId: widget.controller.unitId,
@@ -30,7 +38,11 @@ class _FotoExactaBannerState extends State<FotoExactaBanner> {
       request: const AdRequest(),
       listener: BannerAdListener(
         onAdLoaded: (ad) {
-          if (!mounted) { ad.dispose(); return; }
+          _loading = false;
+          if (!mounted || !widget.controller.adsReady) {
+            ad.dispose();
+            return;
+          }
           setState(() => _banner = ad as BannerAd);
         },
         onAdFailedToLoad: (ad, error) {
