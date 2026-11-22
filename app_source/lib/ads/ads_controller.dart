@@ -41,7 +41,7 @@ class AdsController extends ChangeNotifier {
       adLoadCallback: InterstitialAdLoadCallback(
         onAdLoaded: (ad) {
           _interstitialLoading = false;
-          if (_disposed) {
+          if (_disposed || !_ready) {
             ad.dispose();
             return;
           }
@@ -51,6 +51,12 @@ class AdsController extends ChangeNotifier {
         onAdFailedToLoad: (error) {
           _interstitialLoading = false;
           debugPrint('FotoExactaAds: interstitial load failed: ${error.code}');
+          // Reintento diferido en caso de falta de inventario o error temporal.
+          Future<void>.delayed(const Duration(seconds: 30), () {
+            if (!_disposed && _ready) {
+              _loadInterstitial();
+            }
+          });
         },
       ),
     );
