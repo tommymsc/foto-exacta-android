@@ -3,7 +3,7 @@ name: Foto Exacta - APK QA y AAB Play
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, release/fotoexacta-code18]
   workflow_dispatch:
     inputs:
       paquete:
@@ -98,7 +98,7 @@ jobs:
           if-no-files-found: error
 
       - name: Validar requisitos antes de AAB pública
-        if: ${{ inputs.paquete == 'aab_play_admob' }}
+        if: ${{ inputs.paquete == 'aab_play_admob' || (github.event_name == 'push' && github.ref == 'refs/heads/release/fotoexacta-code18') }}
         shell: bash
         env:
           FE_ADMOB_APP_ID: ${{ secrets.FE_ADMOB_APP_ID }}
@@ -124,7 +124,7 @@ jobs:
           echo "Keystore temporal preparada. No se imprimen credenciales."
 
       - name: Compilar AAB firmado con anuncios de AdMob
-        if: ${{ inputs.paquete == 'aab_play_admob' }}
+        if: ${{ inputs.paquete == 'aab_play_admob' || (github.event_name == 'push' && github.ref == 'refs/heads/release/fotoexacta-code18') }}
         working-directory: foto_exacta
         shell: bash
         env:
@@ -146,7 +146,7 @@ jobs:
           echo 'AAB firmada y firma JAR verificada.'
 
       - name: Guardar AAB de publicación
-        if: ${{ inputs.paquete == 'aab_play_admob' }}
+        if: ${{ inputs.paquete == 'aab_play_admob' || (github.event_name == 'push' && github.ref == 'refs/heads/release/fotoexacta-code18') }}
         uses: actions/upload-artifact@v4
         with:
           name: FotoExacta-v1.0.1-CODIGO18-AAB-PLAY-FIRMADO
