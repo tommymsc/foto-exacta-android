@@ -262,7 +262,14 @@ class _FotoExactaHomeState extends State<FotoExactaHome> {
           ],
         ),
       );
-      if (mounted) await _ads.showAtCompletedSaveBreak();
+      if (mounted) {
+        try {
+          await _ads.showAtCompletedSaveBreak();
+        } catch (e) {
+          // La foto ya se guardo: un error de publicidad no es un error de guardado.
+          debugPrint('FotoExactaAds: interstitial skipped after save: $e');
+        }
+      }
     } catch (e) {
       _message('No se pudo guardar: $e', error: true, snackbar: true);
     }
