@@ -13,6 +13,8 @@ class FotoExactaBanner extends StatefulWidget {
 class _FotoExactaBannerState extends State<FotoExactaBanner> {
   BannerAd? _banner;
   bool _loading = false;
+  bool _disposed = false;
+  bool _retryScheduled = false;
   @override
   void initState() {
     super.initState();
@@ -49,6 +51,15 @@ class _FotoExactaBannerState extends State<FotoExactaBanner> {
           ad.dispose();
           _loading = false;
           debugPrint('Banner no disponible: $error');
+          if (!_retryScheduled && mounted) {
+            _retryScheduled = true;
+            Future<void>.delayed(const Duration(seconds: 45), () {
+              _retryScheduled = false;
+              if (!_disposed && mounted) {
+                _update();
+              }
+            });
+          }
         },
       ),
     );
@@ -57,6 +68,7 @@ class _FotoExactaBannerState extends State<FotoExactaBanner> {
 
   @override
   void dispose() {
+    _disposed = true;
     widget.controller.removeListener(_update);
     _banner?.dispose();
     super.dispose();
