@@ -1,3 +1,4 @@
+import 'dart:async';
 
 import 'package:file_saver/file_saver.dart';
 import 'package:flutter/foundation.dart';
@@ -66,6 +67,30 @@ class _FotoExactaHomeState extends State<FotoExactaHome> {
   bool _busy = false;
   String _feedback = 'Selecciona una foto para comenzar.';
   bool _hasError = false;
+  bool _launchCoverVisible = true;
+  bool _openingAdShowing = false;
+  Timer? _launchCoverTimeout;
+
+  void _onAdAvailabilityChanged() {
+    if (!mounted || !_launchCoverVisible || _openingAdShowing) {
+      return;
+    }
+    if (_ads.hasReadyAppOpen) {
+      _openingAdShowing = true;
+      _launchCoverTimeout?.cancel();
+      final shown = _ads.showAppOpenAtLaunch(onFinished: () {
+        if (mounted) {
+          setState(() => _launchCoverVisible = false);
+        }
+      });
+      if (!shown && mounted) {
+        setState(() {
+          _openingAdShowing = false;
+          _launchCoverVisible = false;
+        });
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -73,11 +98,19 @@ class _FotoExactaHomeState extends State<FotoExactaHome> {
     // Android puede cerrar la actividad mientras se abre el selector de fotos.
     // Recuperamos el resultado pendiente, si lo hubiera.
     _recoverLostData();
+    _ads.addListener(_onAdAvailabilityChanged);
+    _launchCoverTimeout = Timer(const Duration(seconds: 3), () {
+      if (mounted && !_openingAdShowing) {
+        setState(() => _launchCoverVisible = false);
+      }
+    });
     _ads.start();
   }
 
   @override
   void dispose() {
+    _launchCoverTimeout?.cancel();
+    _ads.removeListener(_onAdAvailabilityChanged);
     _ads.dispose();
     _kbController.dispose();
     _widthController.dispose();
@@ -357,6 +390,20 @@ class _FotoExactaHomeState extends State<FotoExactaHome> {
   Widget build(BuildContext context) {
     final output = _output;
     final original = _photo;
+    if (_launchCoverVisible) {
+      return const Scaffold(
+        backgroundColor: Color(0xFFF4F7FC),
+        body: Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.photo_size_select_large, size: 58, color: Color(0xFF2563EB)),
+            SizedBox(height: 18),
+            Text('Foto Exacta', style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold)),
+            SizedBox(height: 16),
+            CircularProgressIndicator(),
+          ]),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text('Foto Exacta', style: TextStyle(fontWeight: FontWeight.w900)),
