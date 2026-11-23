@@ -136,14 +136,25 @@ jobs:
           BANNER_ID: ${{ secrets.FE_ADMOB_BANNER_ID }}
           POLICY_URL: ${{ secrets.FE_PRIVACY_URL }}
         run: |
+          set -o pipefail
           flutter build appbundle --release \
             --dart-define=FE_ADS_MODE=live \
             --dart-define=FE_BANNER_ID="$BANNER_ID" \
             --dart-define=FE_INTERSTITIAL_ID=ca-app-pub-2506564165861733/5006025371 \
-            --dart-define=FE_PRIVACY_URL="$POLICY_URL"
+            --dart-define=FE_PRIVACY_URL="$POLICY_URL" \
+            2>&1 | tee "$RUNNER_TEMP/foto-exacta-release-build.log"
           jarsigner -verify -verbose build/app/outputs/bundle/release/app-release.aab > "$RUNNER_TEMP/jar-verification.txt"
           grep -q 'jar verified' "$RUNNER_TEMP/jar-verification.txt" || { echo '::error::No se pudo verificar firma JAR del AAB'; exit 1; }
           echo 'AAB firmada y firma JAR verificada.'
+
+      - name: Guardar diagnóstico de compilación release
+        if: ${{ failure() && (inputs.paquete == 'aab_play_admob' || (github.event_name == 'push' && github.ref == 'refs/heads/release/fotoexacta-code18')) }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: FotoExacta-RELEASE-BUILD-ERROR
+          path: ${{ runner.temp }}/foto-exacta-release-build.log
+          if-no-files-found: warn
+          retention-days: 3
 
       - name: Guardar AAB de publicación
         if: ${{ inputs.paquete == 'aab_play_admob' || (github.event_name == 'push' && github.ref == 'refs/heads/release/fotoexacta-code18') }}
