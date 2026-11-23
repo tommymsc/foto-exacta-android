@@ -185,6 +185,7 @@ class AdsController extends ChangeNotifier {
       onAdFailedToShowFullScreenContent: (ad, error) {
         debugPrint('FotoExactaAds: interstitial show failed: ${error.code}');
         ad.dispose();
+        _fullscreenActive = false;
         _loadInterstitial();
       },
     );
