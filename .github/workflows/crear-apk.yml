@@ -63,108 +63,10 @@ jobs:
           cp -R app_source/test/. foto_exacta/test/
           python3 scripts/configurar_android.py foto_exacta
 
-      - name: Verificar versión única de lanzamiento
+      - name: Validar versionCode y versionName
         run: |
-          grep -q '^version: 1.0.3+20        working-directory: foto_exacta
-        run: flutter pub get
-
-      - name: Revisión estática
-        working-directory: foto_exacta
-        run: flutter analyze
-
-      - name: Pruebas unitarias y widgets
-        working-directory: foto_exacta
-        run: flutter test
-
-      - name: APK con anuncios de prueba
-        if: ${{ inputs.paquete == 'apk_pruebas' || github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
-        working-directory: foto_exacta
-        run: |
-          flutter build apk --debug --dart-define=FE_ADS_MODE=test
-
-      - name: Guardar APK de pruebas
-        if: ${{ inputs.paquete == 'apk_pruebas' || github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: FotoExacta-v1.0.3-CODIGO20-APK-TEST
-          path: foto_exacta/build/app/outputs/flutter-apk/app-debug.apk
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Compilar paquete R8 QA (sin firma de publicación ni anuncios reales)
-        if: ${{ inputs.paquete == 'aab_r8_qa' }}
-        working-directory: foto_exacta
-        run: flutter build appbundle --release --dart-define=FE_ADS_MODE=test
-
-      - name: Guardar R8 QA sin firma (NO subir a Play)
-        if: ${{ inputs.paquete == 'aab_r8_qa' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: FotoExacta-R8-QA-NO-PLAY
-          path: foto_exacta/build/app/outputs/bundle/release/*.aab
-          if-no-files-found: error
-
-      - name: Validar requisitos antes de AAB pública
-        if: ${{ inputs.paquete == 'aab_play_admob' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
-        shell: bash
-        env:
-          FE_ADMOB_APP_ID: ${{ secrets.FE_ADMOB_APP_ID }}
-          FE_ADMOB_BANNER_ID: ${{ secrets.FE_ADMOB_BANNER_ID }}
-          FE_PRIVACY_URL: ${{ secrets.FE_PRIVACY_URL }}
-          FE_UPLOAD_KEYSTORE_BASE64: ${{ secrets.FE_UPLOAD_KEYSTORE_BASE64 }}
-          FE_KEYSTORE_PASSWORD: ${{ secrets.FE_KEYSTORE_PASSWORD }}
-          FE_KEY_PASSWORD: ${{ secrets.FE_KEY_PASSWORD }}
-          FE_KEY_ALIAS: ${{ secrets.FE_KEY_ALIAS }}
-        run: |
-          set -euo pipefail
-          [[ "$FE_ADMOB_APP_ID" =~ ^ca-app-pub-[0-9]{16}~[0-9]+$ ]] || { echo '::error::Configura FE_ADMOB_APP_ID real de tu app Foto Exacta'; exit 1; }
-          [[ "$FE_ADMOB_BANNER_ID" =~ ^ca-app-pub-[0-9]{16}/[0-9]+$ ]] || { echo '::error::Configura FE_ADMOB_BANNER_ID real'; exit 1; }
-          [[ "$FE_ADMOB_APP_ID" != "ca-app-pub-3940256099942544~3347511713" ]] || { echo '::error::Prohibido usar ID de prueba en Play'; exit 1; }
-          [[ "$FE_ADMOB_BANNER_ID" != "ca-app-pub-3940256099942544/9214589741" ]] || { echo '::error::Prohibido usar banner de prueba en Play'; exit 1; }
-          [[ "$FE_ADMOB_BANNER_ID" == "ca-app-pub-2506564165861733/6194181635" ]] || { echo '::error::Banner real de Foto Exacta no coincide con la unidad declarada'; exit 1; }
-          [[ "$FE_PRIVACY_URL" =~ ^https://[^[:space:]]+ ]] || { echo '::error::Publica la política HTTPS y configura FE_PRIVACY_URL'; exit 1; }
-          [[ -n "$FE_UPLOAD_KEYSTORE_BASE64" && -n "$FE_KEYSTORE_PASSWORD" && -n "$FE_KEY_PASSWORD" && -n "$FE_KEY_ALIAS" ]] || { echo '::error::Faltan secretos de firma FE_*'; exit 1; }
-          if ! curl -fsSL --max-time 25 "$FE_PRIVACY_URL" | grep -iq 'Foto Exacta'; then
-            echo '::error::La URL de privacidad no está accesible o no es la política de Foto Exacta'; exit 1
-          fi
-          printf '%s' "$FE_UPLOAD_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/foto-exacta-upload.jks"
-          chmod 600 "$RUNNER_TEMP/foto-exacta-upload.jks"
-          echo "Keystore temporal preparada. No se imprimen credenciales."
-
-      - name: Compilar AAB firmado con anuncios de AdMob
-        if: ${{ inputs.paquete == 'aab_play_admob' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
-        working-directory: foto_exacta
-        shell: bash
-        env:
-          KEYSTORE_FILE: ${{ runner.temp }}/foto-exacta-upload.jks
-          KEYSTORE_PASSWORD: ${{ secrets.FE_KEYSTORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.FE_KEY_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.FE_KEY_ALIAS }}
-          ADMOB_APP_ID: ${{ secrets.FE_ADMOB_APP_ID }}
-          BANNER_ID: ${{ secrets.FE_ADMOB_BANNER_ID }}
-          POLICY_URL: ${{ secrets.FE_PRIVACY_URL }}
-        run: |
-          flutter build appbundle --release \
-            --dart-define=FE_ADS_MODE=live \
-            --dart-define=FE_BANNER_ID="$BANNER_ID" \
-            --dart-define=FE_INTERSTITIAL_ID=ca-app-pub-2506564165861733/5006025371 \
-            --dart-define=FE_APP_OPEN_ID=ca-app-pub-2506564165861733/5491280539 \
-            --dart-define=FE_PRIVACY_URL="$POLICY_URL"
-          test -s build/app/outputs/bundle/release/app-release.aab
-          jarsigner -verify -verbose build/app/outputs/bundle/release/app-release.aab > "$RUNNER_TEMP/jar-verification.txt"
-          grep -q 'jar verified' "$RUNNER_TEMP/jar-verification.txt" || { echo '::error::No se pudo verificar firma JAR del AAB'; exit 1; }
-          echo 'AAB firmada y firma JAR verificada.'
-
-      - name: Guardar AAB de publicación
-        if: ${{ inputs.paquete == 'aab_play_admob' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: FotoExacta-v1.0.3-CODIGO20-AAB-PLAY-FIRMADO
-          path: foto_exacta/build/app/outputs/bundle/release/app-release.aab
-          if-no-files-found: error
-          retention-days: 14
- foto_exacta/pubspec.yaml
-          echo 'Verificado: versionName 1.0.3 y versionCode 20'
+          grep -Fxq 'version: 1.0.3+20' foto_exacta/pubspec.yaml
+          echo 'Foto Exacta 1.0.3 code 20 OK'
 
       - name: Dependencias
         working-directory: foto_exacta
@@ -252,6 +154,7 @@ jobs:
             --dart-define=FE_INTERSTITIAL_ID=ca-app-pub-2506564165861733/5006025371 \
             --dart-define=FE_APP_OPEN_ID=ca-app-pub-2506564165861733/5491280539 \
             --dart-define=FE_PRIVACY_URL="$POLICY_URL"
+          test -s build/app/outputs/bundle/release/app-release.aab
           jarsigner -verify -verbose build/app/outputs/bundle/release/app-release.aab > "$RUNNER_TEMP/jar-verification.txt"
           grep -q 'jar verified' "$RUNNER_TEMP/jar-verification.txt" || { echo '::error::No se pudo verificar firma JAR del AAB'; exit 1; }
           echo 'AAB firmada y firma JAR verificada.'
