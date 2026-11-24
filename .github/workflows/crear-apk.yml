@@ -81,13 +81,13 @@ jobs:
         run: flutter test
 
       - name: APK con anuncios de prueba
-        if: ${{ inputs.paquete == 'apk_pruebas' || github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+        if: ${{ inputs.paquete == 'apk_pruebas' || github.event_name == 'pull_request' }}
         working-directory: foto_exacta
         run: |
           flutter build apk --debug --dart-define=FE_ADS_MODE=test
 
       - name: Guardar APK de pruebas
-        if: ${{ inputs.paquete == 'apk_pruebas' || github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+        if: ${{ inputs.paquete == 'apk_pruebas' || github.event_name == 'pull_request' }}
         uses: actions/upload-artifact@v4
         with:
           name: FotoExacta-v1.0.3-CODIGO20-APK-TEST
