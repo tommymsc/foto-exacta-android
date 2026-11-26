@@ -16,7 +16,8 @@ const String androidTestAppOpenId = 'ca-app-pub-3940256099942544/3419835294';
 class AdsController extends ChangeNotifier {
   bool _disposed = false;
   bool _started = false;
-  bool _mobileAdsStarted = false;
+  Future<void>? _mobileAdsInitialization;
+  int _consentGeneration = 0;
   bool _ready = false;
   bool _privacyOptions = false;
   InterstitialAd? _interstitial;
@@ -29,8 +30,8 @@ class AdsController extends ChangeNotifier {
   static const Duration _fullscreenCooldown = Duration(minutes: 2);
   bool _interstitialLoading = false;
   DateTime? _lastInterstitialShown;
-  final DateTime _sessionStarted = DateTime.now();
-  static const Duration _firstAdGrace = Duration(seconds: 40);
+  DateTime? _interstitialLoadedAt;
+  static const Duration _interstitialExpiry = Duration(hours: 1);
   static const Duration _interstitialCooldown = Duration(minutes: 2);
   bool get adsReady => _ready;
   bool get showPrivacyOptions => _privacyOptions;
@@ -47,13 +48,14 @@ class AdsController extends ChangeNotifier {
       return;
     }
     _appOpenLoading = true;
+    final generation = _consentGeneration;
     AppOpenAd.load(
       adUnitId: appOpenUnitId,
       request: const AdRequest(),
       adLoadCallback: AppOpenAdLoadCallback(
         onAdLoaded: (ad) {
           _appOpenLoading = false;
-          if (_disposed || !_ready) {
+          if (_disposed || !_ready || generation != _consentGeneration) {
             ad.dispose();
             return;
           }
@@ -123,6 +125,7 @@ class AdsController extends ChangeNotifier {
       return;
     }
     _interstitialLoading = true;
+    final generation = _consentGeneration;
     InterstitialAd.load(
       adUnitId: interstitialUnitId,
       request: const AdRequest(),
@@ -134,6 +137,7 @@ class AdsController extends ChangeNotifier {
             return;
           }
           _interstitial = ad;
+          _interstitialLoadedAt = DateTime.now();
           debugPrint('FotoExactaAds: interstitial loaded');
         },
         onAdFailedToLoad: (error) {
@@ -153,22 +157,33 @@ class AdsController extends ChangeNotifier {
   /// Show only when the successful-save confirmation has been acknowledged.
   /// Never show at app start, on photo selection, while compressing or on errors.
   Future<void> showAtCompletedSaveBreak() async {
-    if (_disposed || !_ready || _fullscreenActive || _interstitial == null) {
+    if (_disposed || !_ready || _fullscreenActive) {
       return;
     }
-    if (!await ConsentInformation.instance.canRequestAds() || _disposed) {
+    if (!await ConsentInformation.instance.canRequestAds() || _disposed ||
+        !_ready || _fullscreenActive) {
       return;
     }
     final now = DateTime.now();
-    if (now.difference(_sessionStarted) < _firstAdGrace ||
-        (_lastInterstitialShown != null &&
+    if ((_lastInterstitialShown != null &&
          now.difference(_lastInterstitialShown!) < _interstitialCooldown) ||
         (_lastFullscreenShown != null &&
          now.difference(_lastFullscreenShown!) < _fullscreenCooldown)) {
       return;
     }
+    if (_interstitialLoadedAt != null &&
+        now.difference(_interstitialLoadedAt!) >= _interstitialExpiry) {
+      _interstitial?.dispose();
+      _interstitial = null;
+      _interstitialLoadedAt = null;
+    }
+    if (_interstitial == null) {
+      _loadInterstitial();
+      return;
+    }
     final ad = _interstitial!;
     _interstitial = null;
+    _interstitialLoadedAt = null;
     _fullscreenActive = true;
     ad.fullScreenContentCallback = FullScreenContentCallback<InterstitialAd>(
       onAdShowedFullScreenContent: (_) {
@@ -204,7 +219,6 @@ class AdsController extends ChangeNotifier {
     _started = true;
     final parameters = ConsentRequestParameters();
     ConsentInformation.instance.requestConsentInfoUpdate(parameters, () async {
-      await _refreshState();
       ConsentForm.loadAndShowConsentFormIfRequired((error) async {
         if (error != null) {
           debugPrint('UMP: no se pudo completar el formulario: ${error.message}');
@@ -229,20 +243,19 @@ class AdsController extends ChangeNotifier {
       // Siempre comprobar canRequestAds antes de inicializar y pedir anuncios.
       final canRequest = await ConsentInformation.instance.canRequestAds();
       if (canRequest) {
-        if (!_mobileAdsStarted) {
-          await MobileAds.instance.initialize();
-          _mobileAdsStarted = true;
-        }
-        if (_disposed) {
+        await (_mobileAdsInitialization ??= MobileAds.instance.initialize().then<void>((_) {}));
+        if (_disposed || !await ConsentInformation.instance.canRequestAds() || _disposed) {
           return;
         }
         _ready = true;
         _loadInterstitial();
         _loadAppOpen();
       } else {
+        _consentGeneration++;
         _ready = false;
         _interstitial?.dispose();
         _interstitial = null;
+        _interstitialLoadedAt = null;
         _appOpen?.dispose();
         _appOpen = null;
         _appOpenLoadedAt = null;
