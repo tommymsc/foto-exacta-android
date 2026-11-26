@@ -4,7 +4,6 @@ from pathlib import Path
 import re
 import sys
 import shutil
-import os
 
 if len(sys.argv) != 2:
     raise SystemExit('Uso: python3 scripts/configurar_android.py foto_exacta')
@@ -50,7 +49,7 @@ if 'manifestPlaceholders["admobAppId"]' not in content:
         r'(defaultConfig\s*\{)',
         r'\1\n        manifestPlaceholders["admobAppId"] = System.getenv("ADMOB_APP_ID") ?: "ca-app-pub-3940256099942544~3347511713"',
         content, count=1)
-# Mitigacion temporal para el fallo de WorkManager/Room al iniciar release.
+# Optimización R8 con protección de componentes reflectivos de arranque.
 # Flutter genera Android en CI, por eso se modifica el Gradle generado aqui.
 release_match = re.search(r'(?m)^\s*(?:getByName\("release"\)|release)\s*\{', content)
 if release_match is None:
@@ -62,13 +61,25 @@ if release_end == -1:
 release_body = content[release_start:release_end]
 release_body = re.sub(r'(?m)^\s*isMinifyEnabled\s*=.*\n?', '', release_body)
 release_body = re.sub(r'(?m)^\s*isShrinkResources\s*=.*\n?', '', release_body)
-# The existing release had a WorkManager/Room startup regression with R8.
-# R8 is built separately in QA first; production remains conservative until
-# Android device startup tests pass on the optimized bundle.
-r8_qa = os.environ.get('FE_FORCE_R8', 'false').lower() == 'true'
-release_body += ('\n            isMinifyEnabled = true\n            isShrinkResources = true'
-                 if r8_qa else
-                 '\n            isMinifyEnabled = false\n            isShrinkResources = false')
+# Enable release optimization, preserving reflective startup/Room entry points.
+release_body += '''
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")'''
+rules = root / 'android/app/proguard-rules.pro'
+rules.write_text('''
+# Startup discovers initializers by name from manifest metadata.
+-keep class * implements androidx.startup.Initializer { *; }
+-keep class androidx.startup.** { *; }
+# Room resolves generated implementations reflectively; preserve names and constructors.
+-keep class * extends androidx.room.RoomDatabase { *; }
+-keep class androidx.work.impl.WorkDatabase_Impl { *; }
+-keep class androidx.work.impl.model.**_Impl { *; }
+-keep class androidx.work.impl.WorkDatabase { *; }
+-keep class * extends androidx.work.ListenableWorker { public <init>(...); }
+-keep class androidx.room.** { *; }
+-keep class androidx.work.** { *; }
+''', encoding='utf-8')
 content = content[:release_start] + release_body + content[release_end:]
 
 build.write_text(content, encoding='utf-8')

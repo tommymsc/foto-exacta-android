@@ -54,19 +54,19 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
 
       - name: Crear proyecto Android
-        env:
-          FE_FORCE_R8: ${{ inputs.paquete == 'aab_r8_qa' && 'true' || 'false' }}
         run: |
           flutter create --org com.lauraapps --project-name foto_exacta --platforms=android --no-pub foto_exacta
           cp app_source/pubspec.yaml foto_exacta/pubspec.yaml
           cp -R app_source/lib/. foto_exacta/lib/
           cp -R app_source/test/. foto_exacta/test/
           python3 scripts/configurar_android.py foto_exacta
+          grep -q 'isMinifyEnabled = true' foto_exacta/android/app/build.gradle.kts
+          grep -q 'isShrinkResources = true' foto_exacta/android/app/build.gradle.kts
 
       - name: Validar versionCode y versionName
         run: |
-          grep -Fxq 'version: 1.0.4+21' foto_exacta/pubspec.yaml
-          echo 'Foto Exacta 1.0.4 code 21 OK'
+          grep -Fxq 'version: 1.0.5+22' foto_exacta/pubspec.yaml
+          echo 'Foto Exacta 1.0.5 code 22 OK'
 
       - name: Dependencias
         working-directory: foto_exacta
@@ -90,7 +90,7 @@ jobs:
         if: ${{ inputs.paquete == 'apk_pruebas' || github.event_name == 'pull_request' }}
         uses: actions/upload-artifact@v4
         with:
-          name: FotoExacta-v1.0.4-CODIGO21-APK-TEST
+          name: FotoExacta-v1.0.5-CODIGO22-APK-TEST
           path: foto_exacta/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 7
@@ -159,11 +159,65 @@ jobs:
           grep -q 'jar verified' "$RUNNER_TEMP/jar-verification.txt" || { echo '::error::No se pudo verificar firma JAR del AAB'; exit 1; }
           echo 'AAB firmada y firma JAR verificada.'
 
+      - name: Verificar mapping R8 y ofuscación efectiva
+        if: ${{ inputs.paquete == 'aab_play_admob' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+        run: |
+          test -s foto_exacta/build/app/outputs/mapping/release/mapping.txt
+          python3 scripts/auditar_r8.py foto_exacta/build/app/outputs/mapping/release/mapping.txt
+
+      - name: Habilitar KVM
+        if: ${{ inputs.paquete == 'aab_play_admob' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Generar APK release optimizado con anuncios de prueba
+        if: ${{ inputs.paquete == 'aab_play_admob' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+        working-directory: foto_exacta
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/foto-exacta-upload.jks
+          KEYSTORE_PASSWORD: ${{ secrets.FE_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.FE_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.FE_KEY_ALIAS }}
+        run: |
+          mkdir -p ../release-evidence
+          cp build/app/outputs/mapping/release/mapping.txt ../release-evidence/mapping.txt
+          cp build/app/outputs/bundle/release/app-release.aab ../release-evidence/app-release.aab
+          flutter build apk --release --dart-define=FE_ADS_MODE=test
+
+      - name: Probar arranque release R8 en Android 15
+        if: ${{ inputs.paquete == 'aab_play_admob' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash scripts/smoke_release.sh
+
+      - name: Evidencia de pruebas release
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: FotoExacta-1.0.5-CODIGO22-STARTUP-QA
+          path: startup-smoke/
+          if-no-files-found: ignore
+
+      - name: Guardar mapping R8 de producción
+        if: ${{ inputs.paquete == 'aab_play_admob' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: FotoExacta-1.0.5-CODIGO22-R8-MAPPING
+          path: release-evidence/mapping.txt
+          if-no-files-found: error
+
       - name: Guardar AAB de publicación
         if: ${{ inputs.paquete == 'aab_play_admob' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
         uses: actions/upload-artifact@v4
         with:
-          name: FotoExacta-v1.0.4-CODIGO21-AAB-PLAY-FIRMADO
-          path: foto_exacta/build/app/outputs/bundle/release/app-release.aab
+          name: FotoExacta-v1.0.5-CODIGO22-AAB-PLAY-FIRMADO
+          path: release-evidence/app-release.aab
           if-no-files-found: error
           retention-days: 14

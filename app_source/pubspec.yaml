@@ -1,7 +1,7 @@
 name: foto_exacta
 description: Convierte fotografías a un límite máximo de KB y dimensiones verificadas, sin subirlas a internet.
 publish_to: none
-version: 1.0.4+21
+version: 1.0.5+22
 
 environment:
   sdk: '>=3.12.0 <4.0.0'
