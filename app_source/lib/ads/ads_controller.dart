@@ -132,7 +132,7 @@ class AdsController extends ChangeNotifier {
       adLoadCallback: InterstitialAdLoadCallback(
         onAdLoaded: (ad) {
           _interstitialLoading = false;
-          if (_disposed || !_ready) {
+          if (_disposed || !_ready || generation != _consentGeneration) {
             ad.dispose();
             return;
           }
@@ -244,7 +244,11 @@ class AdsController extends ChangeNotifier {
       final canRequest = await ConsentInformation.instance.canRequestAds();
       if (canRequest) {
         await (_mobileAdsInitialization ??= MobileAds.instance.initialize().then<void>((_) {}));
-        if (_disposed || !await ConsentInformation.instance.canRequestAds() || _disposed) {
+        if (_disposed) {
+          return;
+        }
+        final stillAllowed = await ConsentInformation.instance.canRequestAds();
+        if (_disposed || !stillAllowed) {
           return;
         }
         _ready = true;
