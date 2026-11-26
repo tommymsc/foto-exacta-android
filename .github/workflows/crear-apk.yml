@@ -65,8 +65,8 @@ jobs:
 
       - name: Validar versionCode y versionName
         run: |
-          grep -Fxq 'version: 1.0.3+20' foto_exacta/pubspec.yaml
-          echo 'Foto Exacta 1.0.3 code 20 OK'
+          grep -Fxq 'version: 1.0.4+21' foto_exacta/pubspec.yaml
+          echo 'Foto Exacta 1.0.4 code 21 OK'
 
       - name: Dependencias
         working-directory: foto_exacta
@@ -90,7 +90,7 @@ jobs:
         if: ${{ inputs.paquete == 'apk_pruebas' || github.event_name == 'pull_request' }}
         uses: actions/upload-artifact@v4
         with:
-          name: FotoExacta-v1.0.3-CODIGO20-APK-TEST
+          name: FotoExacta-v1.0.4-CODIGO21-APK-TEST
           path: foto_exacta/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 7
@@ -163,7 +163,7 @@ jobs:
         if: ${{ inputs.paquete == 'aab_play_admob' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
         uses: actions/upload-artifact@v4
         with:
-          name: FotoExacta-v1.0.3-CODIGO20-AAB-PLAY-FIRMADO
+          name: FotoExacta-v1.0.4-CODIGO21-AAB-PLAY-FIRMADO
           path: foto_exacta/build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
