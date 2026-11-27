@@ -51,7 +51,7 @@ class FotoExactaHome extends StatefulWidget {
   State<FotoExactaHome> createState() => _FotoExactaHomeState();
 }
 
-class _FotoExactaHomeState extends State<FotoExactaHome> {
+class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObserver {
   final _picker = ImagePicker();
   final AdsController _ads = AdsController();
   final _kbController = TextEditingController(text: '100');
@@ -70,6 +70,26 @@ class _FotoExactaHomeState extends State<FotoExactaHome> {
   bool _launchCoverVisible = true;
   bool _openingAdShowing = false;
   Timer? _launchCoverTimeout;
+  DateTime? _backgroundAt;
+  bool _pickingPhoto = false;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      _backgroundAt = DateTime.now();
+    } else if (state == AppLifecycleState.resumed) {
+      final backgroundAt = _backgroundAt;
+      _backgroundAt = null;
+      if (backgroundAt == null || DateTime.now().difference(backgroundAt) < const Duration(seconds: 60)) return;
+      if (!mounted || _busy || _pickingPhoto || _photo != null || _launchCoverVisible || _openingAdShowing || ModalRoute.of(context)?.isCurrent != true) return;
+      if (!_ads.hasReadyAppOpen) return;
+      _openingAdShowing = true;
+      final shown = _ads.showAppOpenAtLaunch(onFinished: () {
+        _openingAdShowing = false;
+      });
+      if (!shown) _openingAdShowing = false;
+    }
+  }
 
   void _onAdAvailabilityChanged() {
     if (!mounted || !_launchCoverVisible || _openingAdShowing) {
@@ -80,7 +100,10 @@ class _FotoExactaHomeState extends State<FotoExactaHome> {
       _launchCoverTimeout?.cancel();
       final shown = _ads.showAppOpenAtLaunch(onFinished: () {
         if (mounted) {
-          setState(() => _launchCoverVisible = false);
+          setState(() {
+            _openingAdShowing = false;
+            _launchCoverVisible = false;
+          });
         }
       });
       if (!shown && mounted) {
@@ -95,6 +118,7 @@ class _FotoExactaHomeState extends State<FotoExactaHome> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // Android puede cerrar la actividad mientras se abre el selector de fotos.
     // Recuperamos el resultado pendiente, si lo hubiera.
     _recoverLostData();
@@ -109,6 +133,7 @@ class _FotoExactaHomeState extends State<FotoExactaHome> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _launchCoverTimeout?.cancel();
     _ads.removeListener(_onAdAvailabilityChanged);
     _ads.dispose();
@@ -161,12 +186,15 @@ class _FotoExactaHomeState extends State<FotoExactaHome> {
   }
 
   Future<void> _selectImage(ImageSource source) async {
-    if (_busy) return;
+    if (_busy || _pickingPhoto) return;
+    _pickingPhoto = true;
     try {
       final result = await _picker.pickImage(source: source);
       if (result != null) await _acceptImage(result);
     } catch (e) {
       _message('No se pudo seleccionar la foto: $e', error: true, snackbar: true);
+    } finally {
+      _pickingPhoto = false;
     }
   }
 

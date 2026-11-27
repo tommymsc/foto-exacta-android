@@ -56,7 +56,7 @@ class _FotoExactaBannerState extends State<FotoExactaBanner> {
           debugPrint('Banner no disponible: $error');
           if (!_retryScheduled && mounted) {
             _retryScheduled = true;
-            Future<void>.delayed(const Duration(seconds: 45), () {
+            Future<void>.delayed(const Duration(seconds: 30), () {
               _retryScheduled = false;
               if (!_disposed && mounted) {
                 _update();

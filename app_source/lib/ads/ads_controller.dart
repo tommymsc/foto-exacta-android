@@ -27,12 +27,12 @@ class AdsController extends ChangeNotifier {
   DateTime? _appOpenLoadedAt;
   DateTime? _lastFullscreenShown;
   static const Duration _appOpenExpiry = Duration(hours: 4);
-  static const Duration _fullscreenCooldown = Duration(minutes: 2);
+  static const Duration _fullscreenCooldown = Duration(seconds: 60);
   bool _interstitialLoading = false;
   DateTime? _lastInterstitialShown;
   DateTime? _interstitialLoadedAt;
   static const Duration _interstitialExpiry = Duration(hours: 1);
-  static const Duration _interstitialCooldown = Duration(minutes: 2);
+  static const Duration _interstitialCooldown = Duration(seconds: 60);
   bool get adsReady => _ready;
   bool get showPrivacyOptions => _privacyOptions;
   bool get enabled => adMode == 'test' || adMode == 'live';
@@ -104,7 +104,9 @@ class AdsController extends ChangeNotifier {
     ad.fullScreenContentCallback = FullScreenContentCallback<AppOpenAd>(
       onAdShowedFullScreenContent: (_) {
         _lastFullscreenShown = DateTime.now();
+        debugPrint('FotoExactaAds: app open shown');
       },
+      onAdImpression: (_) => debugPrint('FotoExactaAds: app open impression'),
       onAdDismissedFullScreenContent: (_) => finish(),
       onAdFailedToShowFullScreenContent: (_, error) {
         debugPrint('FotoExactaAds: App Open show failed: ${error.code}');
@@ -297,8 +299,8 @@ class AdsController extends ChangeNotifier {
         if (await ConsentInformation.instance.canRequestAds() && !_disposed) {
           _ready = true;
           debugPrint('FotoExactaAds: SDK ready');
-          _loadInterstitial();
           _loadAppOpen();
+          _loadInterstitial();
         } else {
           _clearConsentAds();
         }
