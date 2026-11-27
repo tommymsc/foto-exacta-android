@@ -14,6 +14,14 @@ for n in 1 2 3; do
   adb shell pidof "$pkg" | tee "startup-smoke/pid-$n.txt"
   test -s "startup-smoke/pid-$n.txt"
   if grep -Fq "$pkg" "startup-smoke/crash-$n.txt"; then cat "startup-smoke/crash-$n.txt"; exit 1; fi
+  adb logcat -d > "startup-smoke/ads-$n.txt"
+  grep -E 'FotoExactaAds:|AdMob/UMP:' "startup-smoke/ads-$n.txt" || true
   adb exec-out screencap -p > "startup-smoke/launch-$n.png"
 done
 echo 'PASS: optimized release survived three cold starts'
+
+if grep -Eq 'FotoExactaAds: (banner request|interstitial request|app open request)' startup-smoke/ads-*.txt; then
+  echo 'PASS: SDK issued test ad requests'
+else
+  echo '::warning::No test ad request observed; inspect UMP and SDK diagnostics before publishing'
+fi

@@ -106,6 +106,9 @@ if 'com.google.android.gms.ads.APPLICATION_ID' not in updated:
         raise SystemExit('No se halló <application> para AdMob')
 if 'android.permission.READ_EXTERNAL_STORAGE' not in updated:
     updated = updated.replace('>', '>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" tools:node="replace" />', 1)
+for permission in ('android.permission.INTERNET', 'android.permission.ACCESS_NETWORK_STATE'):
+    if permission not in updated:
+        updated = re.sub(r'(<manifest\b[^>]*>)', lambda m: m.group(1) + '\n    <uses-permission android:name="' + permission + '" />', updated, count=1, flags=re.DOTALL)
 manifest.write_text(updated, encoding='utf-8')
 # Icono propio (en lugar del icono por defecto de Flutter).
 assets = Path('branding/android_mipmap')

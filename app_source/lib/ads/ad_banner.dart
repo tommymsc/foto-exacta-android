@@ -34,6 +34,7 @@ class _FotoExactaBannerState extends State<FotoExactaBanner> {
     }
     if (_loading || _banner != null || widget.controller.unitId.isEmpty) return;
     _loading = true;
+    debugPrint('FotoExactaAds: banner request');
     final banner = BannerAd(
       adUnitId: widget.controller.unitId,
       size: AdSize.banner,
@@ -45,8 +46,10 @@ class _FotoExactaBannerState extends State<FotoExactaBanner> {
             ad.dispose();
             return;
           }
+          debugPrint('FotoExactaAds: banner loaded');
           setState(() => _banner = ad as BannerAd);
         },
+        onAdImpression: (_) => debugPrint('FotoExactaAds: banner impression'),
         onAdFailedToLoad: (ad, error) {
           ad.dispose();
           _loading = false;

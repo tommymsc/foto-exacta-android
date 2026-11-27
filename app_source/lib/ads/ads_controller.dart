@@ -48,6 +48,7 @@ class AdsController extends ChangeNotifier {
       return;
     }
     _appOpenLoading = true;
+    debugPrint('FotoExactaAds: app open request');
     final generation = _consentGeneration;
     AppOpenAd.load(
       adUnitId: appOpenUnitId,
@@ -59,6 +60,7 @@ class AdsController extends ChangeNotifier {
             ad.dispose();
             return;
           }
+          debugPrint('FotoExactaAds: app open loaded');
           _appOpen = ad;
           _appOpenLoadedAt = DateTime.now();
           notifyListeners();
@@ -125,6 +127,7 @@ class AdsController extends ChangeNotifier {
       return;
     }
     _interstitialLoading = true;
+    debugPrint('FotoExactaAds: interstitial request');
     final generation = _consentGeneration;
     InterstitialAd.load(
       adUnitId: interstitialUnitId,
@@ -212,64 +215,118 @@ class AdsController extends ChangeNotifier {
     }
   }
 
-  Future<void> start() async {
-    if (!enabled || _started) {
-      return;
-    }
-    _started = true;
-    final parameters = ConsentRequestParameters();
-    ConsentInformation.instance.requestConsentInfoUpdate(parameters, () async {
-      ConsentForm.loadAndShowConsentFormIfRequired((error) async {
-        if (error != null) {
-          debugPrint('UMP: no se pudo completar el formulario: ${error.message}');
-        }
-        await _refreshState();
-      });
-    }, (error) async {
-      debugPrint('UMP: error de actualización: ${error.message}');
-      // Una decisión de sesión anterior puede seguir siendo válida.
-      await _refreshState();
+  bool _refreshing = false;
+  bool _retryPending = false;
+  bool _refreshAgain = false;
+
+  void _scheduleConsentRetry() {
+    if (_disposed || _retryPending) return;
+    _retryPending = true;
+    Future<void>.delayed(const Duration(seconds: 60), () {
+      _retryPending = false;
+      if (!_disposed && !_ready) {
+        _started = false;
+        start();
+      }
     });
   }
 
+  Future<void> start() async {
+    if (!enabled || _started || _disposed) return;
+    _started = true;
+    debugPrint('FotoExactaAds: start mode=$adMode');
+    try {
+      ConsentInformation.instance.requestConsentInfoUpdate(
+        ConsentRequestParameters(),
+        () async {
+          if (_disposed) return;
+          // A valid stored consent can allow ads without waiting for the form.
+          await _refreshState();
+          if (_disposed) return;
+          ConsentForm.loadAndShowConsentFormIfRequired((error) async {
+            if (error != null) {
+              debugPrint('FotoExactaAds: UMP form error ${error.message}');
+            }
+            await _refreshState();
+            if (!_ready) _scheduleConsentRetry();
+          });
+        },
+        (error) async {
+          debugPrint('FotoExactaAds: UMP update error ${error.message}');
+          await _refreshState();
+          if (!_ready) _scheduleConsentRetry();
+        },
+      );
+      // UMP permits checking an existing consent immediately after requesting
+      // the update, without bypassing canRequestAds.
+      await _refreshState();
+    } catch (e) {
+      debugPrint('FotoExactaAds: consent start error $e');
+      _scheduleConsentRetry();
+    }
+  }
+
   Future<void> _refreshState() async {
-    if (_disposed) {
+    if (_disposed) return;
+    if (_refreshing) {
+      _refreshAgain = true;
       return;
     }
+    _refreshing = true;
     try {
-      _privacyOptions = await ConsentInformation.instance
-          .getPrivacyOptionsRequirementStatus() ==
-          PrivacyOptionsRequirementStatus.required;
-      // Siempre comprobar canRequestAds antes de inicializar y pedir anuncios.
+      // Privacy-options lookup must not prevent ad initialization if it fails.
+      try {
+        _privacyOptions = await ConsentInformation.instance
+            .getPrivacyOptionsRequirementStatus() ==
+            PrivacyOptionsRequirementStatus.required;
+      } catch (e) {
+        debugPrint('FotoExactaAds: privacy options error $e');
+      }
       final canRequest = await ConsentInformation.instance.canRequestAds();
+      debugPrint('FotoExactaAds: consent canRequestAds=$canRequest');
+      if (_disposed) return;
       if (canRequest) {
-        await (_mobileAdsInitialization ??= MobileAds.instance.initialize().then<void>((_) {}));
-        if (_disposed) {
-          return;
+        try {
+          await (_mobileAdsInitialization ??= MobileAds.instance
+              .initialize().then<void>((_) {}));
+        } catch (e) {
+          _mobileAdsInitialization = null;
+          rethrow;
         }
-        final stillAllowed = await ConsentInformation.instance.canRequestAds();
-        if (_disposed || !stillAllowed) {
-          return;
+        if (_disposed) return;
+        if (await ConsentInformation.instance.canRequestAds() && !_disposed) {
+          _ready = true;
+          debugPrint('FotoExactaAds: SDK ready');
+          _loadInterstitial();
+          _loadAppOpen();
+        } else {
+          _clearConsentAds();
         }
-        _ready = true;
-        _loadInterstitial();
-        _loadAppOpen();
       } else {
-        _consentGeneration++;
-        _ready = false;
-        _interstitial?.dispose();
-        _interstitial = null;
-        _interstitialLoadedAt = null;
-        _appOpen?.dispose();
-        _appOpen = null;
-        _appOpenLoadedAt = null;
+        _clearConsentAds();
       }
-      if (!_disposed) {
-        notifyListeners();
-      }
+      if (!_disposed) notifyListeners();
     } catch (e) {
-      debugPrint('AdMob/UMP: $e');
+      debugPrint('FotoExactaAds: SDK/UMP error $e');
+      _scheduleConsentRetry();
+    } finally {
+      _refreshing = false;
+      if (_refreshAgain && !_disposed) {
+        _refreshAgain = false;
+        _refreshState();
+      }
     }
+  }
+
+  void _clearConsentAds() {
+    _consentGeneration++;
+    _ready = false;
+    _interstitial?.dispose();
+    _interstitial = null;
+    _interstitialLoadedAt = null;
+    _appOpen?.dispose();
+    _appOpen = null;
+    _appOpenLoadedAt = null;
   }
 
   void showOptions() {
