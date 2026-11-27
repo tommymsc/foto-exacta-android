@@ -4,6 +4,9 @@ on:
   pull_request:
   push:
     branches: [main]
+    paths-ignore:
+      - '.github/workflows/crear-apk.yml'
+      - '.github/workflows/qa-emulator.yml'
   workflow_dispatch:
     inputs:
       paquete:
@@ -165,13 +168,6 @@ jobs:
           test -s foto_exacta/build/app/outputs/mapping/release/mapping.txt
           python3 scripts/auditar_r8.py foto_exacta/build/app/outputs/mapping/release/mapping.txt
 
-      - name: Habilitar KVM
-        if: ${{ inputs.paquete == 'aab_play_admob' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
       - name: Generar APK release optimizado con anuncios de prueba
         if: ${{ inputs.paquete == 'aab_play_admob' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
         working-directory: foto_exacta
@@ -212,24 +208,13 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Probar arranque release R8 en Android 15
-        if: ${{ inputs.paquete == 'aab_play_admob' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          emulator-boot-timeout: 900
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none
-          script: bash scripts/smoke_release.sh
 
-      - name: Evidencia de pruebas release
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: FotoExacta-1.0.7-CODIGO24-STARTUP-QA
-          path: startup-smoke/
-          if-no-files-found: ignore
-
+  emulator:
+    needs: android
+    if: ${{ inputs.paquete == 'aab_play_admob' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    uses: ./.github/workflows/qa-emulator.yml
+    with:
+      run_id: ${{ github.run_id }}
+    permissions:
+      contents: read
+      actions: read
