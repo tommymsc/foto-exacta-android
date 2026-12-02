@@ -26,7 +26,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.run_id }}
-          name: FotoExacta-v1.0.7-CODIGO24-APK-TEST-RELEASE
+          name: FotoExacta-v1.0.8-CODIGO25-APK-TEST-RELEASE
           path: foto_exacta/build/app/outputs/flutter-apk/
       - name: Liberar espacio y habilitar KVM
         run: |

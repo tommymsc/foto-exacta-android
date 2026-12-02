@@ -68,8 +68,8 @@ jobs:
 
       - name: Validar versionCode y versionName
         run: |
-          grep -Fxq 'version: 1.0.7+24' foto_exacta/pubspec.yaml
-          echo 'Foto Exacta 1.0.7 code 24 OK'
+          grep -Fxq 'version: 1.0.8+25' foto_exacta/pubspec.yaml
+          echo 'Foto Exacta 1.0.8 code 25 OK'
 
       - name: Dependencias
         working-directory: foto_exacta
@@ -93,7 +93,7 @@ jobs:
         if: ${{ inputs.paquete == 'apk_pruebas' || github.event_name == 'pull_request' }}
         uses: actions/upload-artifact@v4
         with:
-          name: FotoExacta-v1.0.7-CODIGO24-APK-TEST
+          name: FotoExacta-v1.0.8-CODIGO25-APK-TEST
           path: foto_exacta/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 7
@@ -186,7 +186,7 @@ jobs:
         if: ${{ inputs.paquete == 'aab_play_admob' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
         uses: actions/upload-artifact@v4
         with:
-          name: FotoExacta-1.0.7-CODIGO24-R8-MAPPING
+          name: FotoExacta-1.0.8-CODIGO25-R8-MAPPING
           path: release-evidence/mapping.txt
           if-no-files-found: error
 
@@ -194,7 +194,7 @@ jobs:
         if: ${{ inputs.paquete == 'aab_play_admob' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
         uses: actions/upload-artifact@v4
         with:
-          name: FotoExacta-v1.0.7-CODIGO24-AAB-PLAY-FIRMADO
+          name: FotoExacta-v1.0.8-CODIGO25-AAB-PLAY-FIRMADO
           path: release-evidence/app-release.aab
           if-no-files-found: error
           retention-days: 14
@@ -203,7 +203,7 @@ jobs:
         if: ${{ inputs.paquete == 'aab_play_admob' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
         uses: actions/upload-artifact@v4
         with:
-          name: FotoExacta-v1.0.7-CODIGO24-APK-TEST-RELEASE
+          name: FotoExacta-v1.0.8-CODIGO25-APK-TEST-RELEASE
           path: foto_exacta/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
