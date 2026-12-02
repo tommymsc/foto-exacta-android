@@ -86,7 +86,8 @@ class FotoExactaHome extends StatefulWidget {
 }
 
 class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObserver {
-  String tr(String source) => translate(Localizations.localeOf(context).languageCode, source);
+  String tr(String source, [Map<String, String> args = const {}]) => translate(Localizations.localeOf(context).languageCode, source, args);
+  Map<String, String> _feedbackArgs = const {};
   final _picker = ImagePicker();
   final AdsController _ads = AdsController();
   final _kbController = TextEditingController(text: '100');
@@ -192,6 +193,7 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
     if (!mounted) return;
     setState(() {
       _feedback = msg;
+      _feedbackArgs = const {};
       _hasError = error;
     });
     if (snackbar) {
@@ -216,7 +218,7 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
         _feedback = 'Imagen lista. Elige el límite y toca «Comprimir foto».';
       });
     } catch (e) {
-      _message('No se pudo abrir la imagen: $e', error: true, snackbar: true);
+      _message(e is FormatException ? e.message : 'No se pudo abrir la imagen.', error: true, snackbar: true);
     }
   }
 
@@ -226,8 +228,8 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
     try {
       final result = await _picker.pickImage(source: source);
       if (result != null) await _acceptImage(result);
-    } catch (e) {
-      _message('No se pudo seleccionar la foto: $e', error: true, snackbar: true);
+    } catch (_) {
+      _message('No se pudo seleccionar la foto.', error: true, snackbar: true);
     } finally {
       _pickingPhoto = false;
     }
@@ -265,7 +267,8 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
     setState(() {
       _kbController.text = '$value';
       _output = null;
-      _feedback = 'Listo para comprimir a un máximo de $value KB.';
+      _feedback = 'Listo para comprimir a un máximo de {limit} KB.';
+      _feedbackArgs = {'limit': '$value'};
     });
   }
 
@@ -319,12 +322,13 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
         _hasError = result == null;
         _feedback = result == null
             ? 'Con estas dimensiones y este límite no es posible generar un JPEG válido. Aumenta los KB, usa otras dimensiones o desactiva las dimensiones fijas.'
-            : '✓ Archivo verificado: ${(result.bytes.length / 1024).toStringAsFixed(1)} KB ≤ $kb KB.';
+            : '✓ Archivo verificado: {size} KB ≤ {limit} KB.';
+        _feedbackArgs = result == null ? const {} : {'size': (result.bytes.length / 1024).toStringAsFixed(1), 'limit': '$kb'};
       });
     } on FormatException catch (e) {
       _message(e.message, error: true);
-    } catch (e) {
-      _message('Ocurrió un error al procesar la fotografía. $e', error: true);
+    } catch (_) {
+      _message('Ocurrió un error al procesar la fotografía.', error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -366,8 +370,8 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
           debugPrint('FotoExactaAds: interstitial skipped after save: $e');
         }
       }
-    } catch (e) {
-      _message('No se pudo guardar: $e', error: true, snackbar: true);
+    } catch (_) {
+      _message('No se pudo guardar.', error: true, snackbar: true);
     }
   }
 
@@ -390,21 +394,7 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
         body: SafeArea(child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            const SelectableText('FOTO EXACTA — PRIVACIDAD\n\n'
-                'Las imágenes elegidas o capturadas se procesan localmente. '
-                'No enviamos fotografías a servidores de Foto Exacta. '
-                'La galería o cámara se abre únicamente a petición del usuario y '
-                'las imágenes exportadas se guardan en el dispositivo. Algunas '
-                'copias temporales pueden permanecer en la memoria caché de Android.\n\n'
-                'Foto Exacta integra Google Mobile Ads como opción de monetización. '
-                'Cuando la publicidad está activada, Google puede tratar '
-                'identificadores del dispositivo, dirección IP, interacciones y '
-                'datos de diagnóstico para ofrecer anuncios y prevenir fraudes. '
-                'Se solicita consentimiento cuando corresponde, mediante la plataforma UMP.\n\n'
-                'No se requiere crear una cuenta. Puedes eliminar los archivos '
-                'guardados desde tu administrador de archivos. '
-                'La compresión no garantiza la aceptación de una foto por una institución.',
-                style: const TextStyle(fontSize: 15, height: 1.6)),
+            SelectableText(tr('privacyBody'), style: const TextStyle(fontSize: 15, height: 1.6)),
             const SizedBox(height: 16),
             FilledButton.icon(
               onPressed: _openPublicPrivacy,
@@ -459,9 +449,9 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
         body: Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Icon(Icons.photo_size_select_large, size: 58, color: Color(0xFF2563EB)),
-            const SizedBox(height: 18),
-            Text('Foto Exacta', style: const TextStyle(fontSize: 25, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 16),
+            SizedBox(height: 18),
+            Text('Foto Exacta', style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold)),
+            SizedBox(height: 16),
             CircularProgressIndicator(),
           ]),
         ),
@@ -469,15 +459,15 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Foto Exacta', style: const TextStyle(fontWeight: FontWeight.w900)),
+        title: const Text('Foto Exacta', style: TextStyle(fontWeight: FontWeight.w900)),
         actions: [
           PopupMenuButton<String>(
             key: const Key('languagePicker'),
-            tooltip: tr(tr('Idioma')),
+            tooltip: tr('Idioma'),
             icon: const Icon(Icons.language),
             onSelected: widget.onLanguageChanged,
             itemBuilder: (_) => [
-              PopupMenuItem(value: '', child: Text(tr(tr('Idioma del dispositivo')))),
+              PopupMenuItem(value: '', child: Text(tr('Idioma del dispositivo'))),
               ...languageNames.entries.map((entry) => PopupMenuItem(value: entry.key, child: Text(entry.value))),
             ],
           ),
@@ -579,7 +569,7 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
                     style: const TextStyle(color: Color(0xFF68788F), fontSize: 12)),
               ],
               const SizedBox(height: 8),
-              Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+              Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(
                 onPressed: _presetSignature,
                 icon: const Icon(Icons.draw_outlined),
                 label: Text(tr('Usar ejemplo: firma 140×60, 20 KB')),
@@ -604,7 +594,7 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
                   color: _hasError ? const Color(0xFFFFF2EE) : (output == null ? const Color(0xFFF1F6FE) : const Color(0xFFE9FAF2)),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Text(tr(_feedback),
+                child: Text(tr(_feedback, _feedbackArgs),
                     style: TextStyle(color: _hasError ? const Color(0xFFAA4E35) : const Color(0xFF235980), fontWeight: FontWeight.w700, fontSize: 13)),
               ),
               if (output != null) ...[
@@ -615,9 +605,9 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   Chip(label: Text('${(output.bytes.length / 1024).toStringAsFixed(1)} KB')),
                   Chip(label: Text('${output.width} × ${output.height} px')),
-                  Chip(label: Text('JPG · calidad ${output.quality}')),
+                  Chip(label: Text(tr('JPG · calidad {quality}', {'quality': '${output.quality}'}))),
                 ]),
-                if (output.savedPercent > 0) Text('Reducción del ${output.savedPercent.toStringAsFixed(1)} % frente al archivo original.',
+                if (output.savedPercent > 0) Text(tr('Reducción del {percent} % frente al archivo original.', {'percent': output.savedPercent.toStringAsFixed(1)}),
                     style: const TextStyle(fontSize: 12, color: Color(0xFF587088))),
                 const SizedBox(height: 10),
                 FilledButton.icon(
@@ -629,9 +619,9 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
               ],
             ])),
             const SizedBox(height: 16),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 6),
-              child: Text('Tus imágenes se procesan en este dispositivo. Lee «Privacidad y ayuda» en el icono superior. Salida JPEG; la validez para trámites depende de cada institución.',
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Text(tr('Tus imágenes se procesan en este dispositivo. Lee «Privacidad y ayuda» en el icono superior. Salida JPEG; la validez para trámites depende de cada institución.'),
                   style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.5)),
             ),
           ],
