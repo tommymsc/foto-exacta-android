@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:file_saver/file_saver.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'translations.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -15,8 +18,35 @@ void main() {
   runApp(const FotoExactaApp());
 }
 
-class FotoExactaApp extends StatelessWidget {
+class FotoExactaApp extends StatefulWidget {
   const FotoExactaApp({super.key});
+  @override
+  State<FotoExactaApp> createState() => _FotoExactaAppState();
+}
+
+class _FotoExactaAppState extends State<FotoExactaApp> {
+  Locale? _locale;
+  @override
+  void initState() {
+    super.initState();
+    _restoreLanguage();
+  }
+  Future<void> _restoreLanguage() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final code = prefs.getString('language');
+      if (mounted && languageNames.containsKey(code)) {
+        setState(() => _locale = Locale(code!));
+      }
+    } catch (_) { /* Device language remains available. */ }
+  }
+  Future<void> _changeLanguage(String code) async {
+    setState(() => _locale = code.isEmpty ? null : Locale(code));
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('language', code);
+    } catch (_) { /* Language still changes for this session. */ }
+  }
   @override
   Widget build(BuildContext context) {
     final scheme = ColorScheme.fromSeed(
@@ -25,6 +55,9 @@ class FotoExactaApp extends StatelessWidget {
     );
     return MaterialApp(
       title: 'Foto Exacta',
+      locale: _locale,
+      supportedLocales: languageNames.keys.map((code) => Locale(code)),
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: scheme,
@@ -40,18 +73,20 @@ class FotoExactaApp extends StatelessWidget {
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
         ),
       ),
-      home: const FotoExactaHome(),
+      home: FotoExactaHome(onLanguageChanged: _changeLanguage),
     );
   }
 }
 
 class FotoExactaHome extends StatefulWidget {
-  const FotoExactaHome({super.key});
+  const FotoExactaHome({super.key, required this.onLanguageChanged});
+  final ValueChanged<String> onLanguageChanged;
   @override
   State<FotoExactaHome> createState() => _FotoExactaHomeState();
 }
 
 class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObserver {
+  String tr(String source) => translate(Localizations.localeOf(context).languageCode, source);
   final _picker = ImagePicker();
   final AdsController _ads = AdsController();
   final _kbController = TextEditingController(text: '100');
@@ -160,7 +195,7 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
       _hasError = error;
     });
     if (snackbar) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr(msg))));
     }
   }
 
@@ -208,15 +243,15 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const ListTile(title: Text('¿De dónde tomamos la foto?', style: TextStyle(fontWeight: FontWeight.w800))),
+              ListTile(title: Text(tr('¿De dónde tomamos la foto?'), style: const TextStyle(fontWeight: FontWeight.w800))),
               ListTile(
                 leading: const Icon(Icons.photo_library_outlined),
-                title: const Text('Galería del teléfono'),
+                title: Text(tr('Galería del teléfono')),
                 onTap: () { Navigator.pop(ctx); _selectImage(ImageSource.gallery); },
               ),
               ListTile(
                 leading: const Icon(Icons.photo_camera_outlined),
-                title: const Text('Tomar una fotografía'),
+                title: Text(tr('Tomar una fotografía')),
                 onTap: () { Navigator.pop(ctx); _selectImage(ImageSource.camera); },
               ),
             ],
@@ -313,12 +348,12 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('¡Fotografía guardada!'),
-          content: const Text('Tu imagen ya está disponible en Descargas / Foto Exacta.'),
+          title: Text(tr('¡Fotografía guardada!')),
+          content: Text(tr('Tu imagen ya está disponible en Descargas / Foto Exacta.')),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Continuar'),
+              child: Text(tr('Continuar')),
             ),
           ],
         ),
@@ -351,7 +386,7 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
   void _openPrivacy() {
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => Scaffold(
-        appBar: AppBar(title: const Text('Privacidad y ayuda')),
+        appBar: AppBar(title: Text(tr('Privacidad y ayuda'))),
         body: SafeArea(child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
@@ -369,19 +404,19 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
                 'No se requiere crear una cuenta. Puedes eliminar los archivos '
                 'guardados desde tu administrador de archivos. '
                 'La compresión no garantiza la aceptación de una foto por una institución.',
-                style: TextStyle(fontSize: 15, height: 1.6)),
+                style: const TextStyle(fontSize: 15, height: 1.6)),
             const SizedBox(height: 16),
             FilledButton.icon(
               onPressed: _openPublicPrivacy,
               icon: const Icon(Icons.open_in_new),
-              label: const Text('Ver política pública completa'),
+              label: Text(tr('Ver política pública completa')),
             ),
             if (_ads.showPrivacyOptions) ...[
               const SizedBox(height: 10),
               OutlinedButton.icon(
                 onPressed: _ads.showOptions,
                 icon: const Icon(Icons.tune),
-                label: const Text('Cambiar preferencias de publicidad'),
+                label: Text(tr('Cambiar preferencias de publicidad')),
               ),
             ],
           ],
@@ -424,9 +459,9 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
         body: Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Icon(Icons.photo_size_select_large, size: 58, color: Color(0xFF2563EB)),
-            SizedBox(height: 18),
-            Text('Foto Exacta', style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold)),
-            SizedBox(height: 16),
+            const SizedBox(height: 18),
+            Text('Foto Exacta', style: const TextStyle(fontSize: 25, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 16),
             CircularProgressIndicator(),
           ]),
         ),
@@ -434,14 +469,24 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Foto Exacta', style: TextStyle(fontWeight: FontWeight.w900)),
+        title: const Text('Foto Exacta', style: const TextStyle(fontWeight: FontWeight.w900)),
         actions: [
+          PopupMenuButton<String>(
+            key: const Key('languagePicker'),
+            tooltip: tr(tr('Idioma')),
+            icon: const Icon(Icons.language),
+            onSelected: widget.onLanguageChanged,
+            itemBuilder: (_) => [
+              PopupMenuItem(value: '', child: Text(tr(tr('Idioma del dispositivo')))),
+              ...languageNames.entries.map((entry) => PopupMenuItem(value: entry.key, child: Text(entry.value))),
+            ],
+          ),
           AnimatedBuilder(animation: _ads, builder: (ctx, _) => _ads.showPrivacyOptions
-            ? IconButton(tooltip: 'Opciones de privacidad de anuncios', icon: const Icon(Icons.tune), onPressed: _ads.showOptions)
+            ? IconButton(tooltip: tr('Opciones de privacidad de anuncios'), icon: const Icon(Icons.tune), onPressed: _ads.showOptions)
             : const SizedBox.shrink()),
           IconButton(
           key: const Key('openPrivacy'),
-          tooltip: 'Privacidad y sobre la app',
+          tooltip: tr('Privacidad y sobre la app'),
           icon: const Icon(Icons.privacy_tip_outlined),
           onPressed: _openPrivacy,
         )],
@@ -459,21 +504,21 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
                 borderRadius: BorderRadius.circular(24),
               ),
               padding: const EdgeInsets.fromLTRB(20, 22, 20, 23),
-              child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('TU FOTO. EL TAMAÑO CORRECTO.',
-                    style: TextStyle(color: Color(0xFFA8D9FF), fontWeight: FontWeight.w800, fontSize: 11, letterSpacing: 1.4)),
-                SizedBox(height: 8),
-                Text('De MB a 100 KB,\nsin adivinar.', style: TextStyle(color: Colors.white, fontSize: 27, fontWeight: FontWeight.w900, height: 1.15)),
-                SizedBox(height: 9),
-                Text('Gratis. Funciona sin subir imágenes a internet.', style: TextStyle(color: Color(0xFFE4EFFB), fontSize: 13)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(tr('TU FOTO. EL TAMAÑO CORRECTO.'),
+                    style: const TextStyle(color: Color(0xFFA8D9FF), fontWeight: FontWeight.w800, fontSize: 11, letterSpacing: 1.4)),
+                const SizedBox(height: 8),
+                Text(tr('De MB a 100 KB,\nsin adivinar.'), style: const TextStyle(color: Colors.white, fontSize: 27, fontWeight: FontWeight.w900, height: 1.15)),
+                const SizedBox(height: 9),
+                Text(tr('Gratis. Funciona sin subir imágenes a internet.'), style: const TextStyle(color: Color(0xFFE4EFFB), fontSize: 13)),
               ]),
             ),
             const SizedBox(height: 16),
             _card(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              _sectionTitle('1. Elige tu imagen', Icons.add_photo_alternate_outlined),
+              _sectionTitle(tr('1. Elige tu imagen'), Icons.add_photo_alternate_outlined),
               const SizedBox(height: 13),
               if (original != null) ...[
-                Semantics(label: 'Vista previa de la foto original',
+                Semantics(label: tr('Vista previa de la foto original'),
                     child: ClipRRect(borderRadius: BorderRadius.circular(14),
                         child: Image.memory(original, height: 185, fit: BoxFit.contain, cacheWidth: 1200))),
                 const SizedBox(height: 8),
@@ -487,14 +532,14 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
                 key: const Key('selectPhoto'),
                 onPressed: _busy ? null : _openPicker,
                 icon: const Icon(Icons.photo_library_outlined),
-                label: Text(original == null ? 'Elegir foto o abrir cámara' : 'Cambiar fotografía'),
+                label: Text(original == null ? tr('Elegir foto o abrir cámara') : tr('Cambiar fotografía')),
               ),
             ])),
             const SizedBox(height: 14),
             _card(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              _sectionTitle('2. Ajusta el tamaño', Icons.tune_outlined),
+              _sectionTitle(tr('2. Ajusta el tamaño'), Icons.tune_outlined),
               const SizedBox(height: 8),
-              const Text('Peso máximo (no es un peso exacto)', style: TextStyle(color: Color(0xFF62738B), fontSize: 12)),
+              Text(tr('Peso máximo (no es un peso exacto)'), style: const TextStyle(color: Color(0xFF62738B), fontSize: 12)),
               const SizedBox(height: 11),
               Wrap(spacing: 7, runSpacing: 7,
                 children: [20, 50, 100, 200, 500].map((k) => ChoiceChip(
@@ -504,18 +549,18 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
                 )).toList(),
               ),
               const SizedBox(height: 12),
-              _numberField(_kbController, 'Máximo en KB (5–5000)'),
+              _numberField(_kbController, tr('Máximo en KB (5–5000)')),
               const SizedBox(height: 14),
-              const Text('Dimensiones', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+              Text(tr('Dimensiones'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
               const SizedBox(height: 7),
               DropdownButtonFormField<ResizeMode>(
                 key: const Key('resizeMode'),
                 initialValue: _mode,
                 isExpanded: true,
-                items: const [
-                  DropdownMenuItem(value: ResizeMode.natural, child: Text('Conservar proporción original')),
-                  DropdownMenuItem(value: ResizeMode.contain, child: Text('Dimensiones fijas · sin recortar')),
-                  DropdownMenuItem(value: ResizeMode.crop, child: Text('Dimensiones fijas · recortar centro')),
+                items: [
+                  DropdownMenuItem(value: ResizeMode.natural, child: Text(tr('Conservar proporción original'))),
+                  DropdownMenuItem(value: ResizeMode.contain, child: Text(tr('Dimensiones fijas · sin recortar'))),
+                  DropdownMenuItem(value: ResizeMode.crop, child: Text(tr('Dimensiones fijas · recortar centro'))),
                 ],
                 onChanged: (value) => setState(() { if (value != null) _mode = value; _output = null; }),
                 decoration: const InputDecoration(isDense: true),
@@ -523,21 +568,21 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
               if (_mode != ResizeMode.natural) ...[
                 const SizedBox(height: 11),
                 Row(children: [
-                  Expanded(child: _numberField(_widthController, 'Ancho px')),
+                  Expanded(child: _numberField(_widthController, tr('Ancho px'))),
                   const SizedBox(width: 9),
-                  Expanded(child: _numberField(_heightController, 'Alto px')),
+                  Expanded(child: _numberField(_heightController, tr('Alto px'))),
                 ]),
                 const SizedBox(height: 7),
                 Text(_mode == ResizeMode.contain
-                    ? 'La foto completa se conserva. Añadimos bordes blancos si hace falta.'
-                    : 'Se recorta el centro para completar el formato. Revisa que no corte la cara.',
+                    ? tr('La foto completa se conserva. Añadimos bordes blancos si hace falta.')
+                    : tr('Se recorta el centro para completar el formato. Revisa que no corte la cara.'),
                     style: const TextStyle(color: Color(0xFF68788F), fontSize: 12)),
               ],
               const SizedBox(height: 8),
               Align(alignment: Alignment.centerLeft, child: TextButton.icon(
                 onPressed: _presetSignature,
                 icon: const Icon(Icons.draw_outlined),
-                label: const Text('Usar ejemplo: firma 140×60, 20 KB'),
+                label: Text(tr('Usar ejemplo: firma 140×60, 20 KB')),
               )),
               const SizedBox(height: 5),
               FilledButton.icon(
@@ -546,12 +591,12 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
                 icon: _busy
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                     : const Icon(Icons.auto_fix_high),
-                label: Text(_busy ? 'Comprimiendo…' : 'Comprimir foto'),
+                label: Text(_busy ? tr('Comprimiendo…') : tr('Comprimir foto')),
               ),
             ])),
             const SizedBox(height: 14),
             _card(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              _sectionTitle('3. Resultado verificado', Icons.verified_outlined),
+              _sectionTitle(tr('3. Resultado verificado'), Icons.verified_outlined),
               const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(12),
@@ -559,7 +604,7 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
                   color: _hasError ? const Color(0xFFFFF2EE) : (output == null ? const Color(0xFFF1F6FE) : const Color(0xFFE9FAF2)),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Text(_feedback,
+                child: Text(tr(_feedback),
                     style: TextStyle(color: _hasError ? const Color(0xFFAA4E35) : const Color(0xFF235980), fontWeight: FontWeight.w700, fontSize: 13)),
               ),
               if (output != null) ...[
@@ -579,7 +624,7 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
                   key: const Key('savePhoto'),
                   onPressed: _save,
                   icon: const Icon(Icons.download_outlined),
-                  label: const Text('Guardar JPG en Descargas'),
+                  label: Text(tr('Guardar JPG en Descargas')),
                 ),
               ],
             ])),
@@ -587,7 +632,7 @@ class _FotoExactaHomeState extends State<FotoExactaHome> with WidgetsBindingObse
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 6),
               child: Text('Tus imágenes se procesan en este dispositivo. Lee «Privacidad y ayuda» en el icono superior. Salida JPEG; la validez para trámites depende de cada institución.',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.5)),
+                  style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.5)),
             ),
           ],
         ),
